@@ -73,6 +73,14 @@ final class HotkeyGestureClassifierTests: XCTestCase {
         XCTAssertEqual(classifier.state, .handsFree(keyIsDown: true))
     }
 
+    func testQueuedSecondTapOutsidePhysicalWindowDoesNotLockHandsFree() {
+        var classifier = HotkeyGestureClassifier()
+        XCTAssertEqual(classifier.keyDown(at: at(0)), .start)
+        XCTAssertNil(classifier.keyUp(at: at(0.1)))
+        XCTAssertEqual(classifier.keyDown(at: at(1.2)), .discard)
+        XCTAssertEqual(classifier.state, .idle)
+    }
+
     func testLoneTapIsDiscardedWhenTheWindowExpires() {
         var c = HotkeyGestureClassifier()
         _ = c.keyDown(at: at(0))
