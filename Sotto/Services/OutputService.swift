@@ -34,6 +34,7 @@ final class OutputService {
     @MainActor
     func output(text: String, target: NSRunningApplication? = nil, shouldProceed: () -> Bool = { true }) async -> Outcome {
         guard shouldProceed() else { return .cancelled }
+        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return .cancelled }
         NSLog("[OutputService] Output mode: %@, text length: %d", settings.outputMode.rawValue, text.count)
 
         switch settings.outputMode {
@@ -87,6 +88,7 @@ final class OutputService {
     @MainActor
     private func autoPaste(_ text: String, target: NSRunningApplication? = nil, shouldProceed: () -> Bool = { true }) async -> Outcome {
         guard shouldProceed() else { return .cancelled }
+        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return .cancelled }
 
         // Check accessibility permissions first
         let trusted = AXIsProcessTrustedWithOptions(

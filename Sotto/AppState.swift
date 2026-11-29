@@ -702,6 +702,16 @@ final class AppState {
 
             try Task.checkCancellation()
 
+            // A short or silent recording must not send Command-V or claim that text was pasted.
+            guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                Self.logger.notice("dictation produced no text; output skipped")
+                recordingState = .idle
+                processingStatus = ""
+                hotkeyManager.setRecordingState(false)
+                showErrorBrieflyThenHide("No speech detected")
+                return
+            }
+
             lastTranscription = text
             setProcessingStatus("Pasting…")
             let details = DictationDetails(
