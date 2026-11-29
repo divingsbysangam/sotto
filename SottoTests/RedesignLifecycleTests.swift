@@ -116,6 +116,7 @@ final class RedesignLifecycleTests: XCTestCase {
         XCTAssertTrue(cursor.isVisible)
         XCTAssertFalse(capsule.canBecomeKey)
         XCTAssertFalse(cursor.canBecomeKey)
+        XCTAssertTrue(cursor.ignoresMouseEvents)
         XCTAssertTrue(capsule.styleMask.contains(.nonactivatingPanel))
     }
 
@@ -138,7 +139,9 @@ final class RedesignLifecycleTests: XCTestCase {
         XCTAssertEqual(pasted, 1)
         XCTAssertFalse(window.isVisible)
         XCTAssertFalse(window.canBecomeKey)
+        XCTAssertFalse(window.canBecomeMain)
         XCTAssertTrue(window.styleMask.contains(.nonactivatingPanel))
+        XCTAssertTrue(window.contentView?.acceptsFirstMouse(for: nil) == true)
     }
 
     @MainActor func testFloatingOldCountdownCannotPasteIntoNewRecording() async throws {
