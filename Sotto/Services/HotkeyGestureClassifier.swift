@@ -36,6 +36,7 @@ struct HotkeyGestureClassifier {
 
     private(set) var state: State = .idle
     private var recordingStartedAt: Date?
+    private var firstTapReleasedAt: Date?
 
     /// The hotkey is physically down, so Space can still lock hands-free.
     var isKeyDown: Bool {
@@ -54,6 +55,14 @@ struct HotkeyGestureClassifier {
         case .holding, .handsFree(keyIsDown: true):
             return nil
         case .awaitingSecondTap:
+            // The timer runs on the main loop and may be late during microphone startup.
+            // Judge the actual input interval, including when both events were queued.
+            guard let firstTapReleasedAt,
+                  (0...Self.doubleTapWindow).contains(now.timeIntervalSince(firstTapReleasedAt)) else {
+                reset()
+                return .discard
+            }
+            self.firstTapReleasedAt = nil
             state = .handsFree(keyIsDown: true)
             return .lockHandsFree
         case .handsFree(keyIsDown: false):
@@ -72,6 +81,7 @@ struct HotkeyGestureClassifier {
                 return .lockHandsFree
             }
             state = .awaitingSecondTap
+            firstTapReleasedAt = now
             return nil
         case .handsFree(keyIsDown: true):
             state = .handsFree(keyIsDown: false)
@@ -114,6 +124,7 @@ struct HotkeyGestureClassifier {
     mutating func reset() {
         state = .idle
         recordingStartedAt = nil
+        firstTapReleasedAt = nil
     }
 
     private mutating func finish(at now: Date) -> Action {
