@@ -46,47 +46,93 @@ struct FloatingDictationView: View {
         }
     }
 
+    private var isRecording: Bool {
+        if case .recording = model.state { return true }
+        return false
+    }
+
+    private var statusIconColor: Color {
+        if case .readyToPaste = model.state { return SottoDesign.cream }
+        return SottoDesign.accent
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: SottoDesign.spacing) {
-            HStack(spacing: SottoDesign.spacing) {
-                Label(status.title, systemImage: status.symbol)
-                    .font(.headline).foregroundStyle(status.color).lineLimit(2)
+        VStack(alignment: .leading, spacing: SottoDesign.spacing * 0.75) {
+            HStack(spacing: SottoDesign.spacing / 2) {
+                Image(systemName: status.symbol)
+                    .foregroundStyle(statusIconColor)
+                    .accessibilityHidden(true)
+                Text(status.title)
+                    .foregroundStyle(isRecording ? SottoDesign.accent : SottoDesign.cream)
+                    .lineLimit(2)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     .id(status.title)
                     .transition(.opacity)
-                Spacer(minLength: 0)
                 SottoIconButton(symbol: .close, label: "Cancel dictation", action: onCancel)
+                    .background(SottoDesign.cream.opacity(0.04), in: RoundedRectangle(cornerRadius: 7))
             }
-            .padding(SottoDesign.spacing)
-            .sottoFloatingControls()
+            .font(.subheadline.weight(.semibold))
+            .padding(10)
+            .background(SottoDesign.cream.opacity(0.04), in: RoundedRectangle(cornerRadius: SottoDesign.cornerRadius))
             if let mode = model.modeName {
                 Label(mode, systemImage: SottoSymbol.appModes.rawValue)
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.caption)
+                    .foregroundStyle(SottoDesign.cream.opacity(0.55))
+                    .lineLimit(1)
             }
             switch model.state {
             case .recording:
                 CapsuleAudioMeter(level: level).frame(maxWidth: .infinity).frame(height: 36)
                 Text("Release your shortcut to finish. In hands-free mode, tap it again to stop.")
-                    .font(.callout).foregroundStyle(.secondary)
-                SottoShortcutHint(keys: "Esc", instruction: "Cancel recording")
+                    .font(.callout)
+                    .foregroundStyle(SottoDesign.cream.opacity(0.55))
+                    .fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: SottoDesign.spacing / 2) {
+                    Text("Esc")
+                        .font(.system(.caption, design: .monospaced))
+                        .padding(.horizontal, 7).padding(.vertical, 2)
+                        .background(SottoDesign.cream.opacity(0.08), in: RoundedRectangle(cornerRadius: 6))
+                    Text("Cancel recording").font(.caption)
+                }
+                .foregroundStyle(SottoDesign.cream.opacity(0.55))
             case .processing:
-                Text("Processing on this Mac.").font(.caption).foregroundStyle(.secondary)
+                Text("Processing on this Mac.").font(.caption).foregroundStyle(SottoDesign.cream.opacity(0.55))
             case .readyToPaste(let text):
-                Text(text).font(.body).lineLimit(5).frame(maxWidth: .infinity, alignment: .leading)
-                    .sottoSurface()
+                Text(text)
+                    .font(.callout)
+                    .foregroundStyle(SottoDesign.cream)
+                    .lineLimit(5)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(SottoDesign.spacing * 0.75)
+                    .background(SottoDesign.charcoal.opacity(0.65), in: RoundedRectangle(cornerRadius: SottoDesign.cornerRadius))
                 HStack {
-                    Text("Pasting in \(countdown)s…").font(.caption).foregroundStyle(.secondary)
+                    Text("Pasting in \(countdown)s…").font(.caption).foregroundStyle(SottoDesign.cream.opacity(0.55))
                     Spacer()
                     Button("Paste Now", action: pasteOnce)
-                        .sottoPrimaryAction()
-                        .tint(SottoDesign.accent)
+                        .buttonStyle(.plain)
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, SottoDesign.spacing * 0.75)
+                        .padding(.vertical, SottoDesign.spacing / 2)
+                        .background(SottoDesign.accent, in: RoundedRectangle(cornerRadius: 8))
                 }
-                ProgressView(value: Double(countdown), total: 3).accessibilityLabel("Time before paste")
+                GeometryReader { geometry in
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(SottoDesign.cream.opacity(0.08))
+                        Capsule().fill(SottoDesign.accent)
+                            .frame(width: geometry.size.width * CGFloat(countdown) / 3)
+                    }
+                }
+                .frame(height: 4)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("Time before paste")
+                .accessibilityValue("\(countdown) seconds remaining")
             }
         }
-        .padding(SottoDesign.spacing)
+        .padding(14)
         .frame(width: 320)
-        .background(Color(nsColor: .windowBackgroundColor), in: RoundedRectangle(cornerRadius: SottoDesign.cornerRadius))
-        .overlay(RoundedRectangle(cornerRadius: SottoDesign.cornerRadius).strokeBorder(SottoDesign.surfaceBorder))
+        .background(SottoDesign.card, in: RoundedRectangle(cornerRadius: 14))
+        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(SottoDesign.cream.opacity(0.07)))
         .animation(reduceMotion ? nil : .easeInOut(duration: SottoDesign.contentDuration), value: status.title)
         .task(id: model.countdownKey) {
             countdown = 3

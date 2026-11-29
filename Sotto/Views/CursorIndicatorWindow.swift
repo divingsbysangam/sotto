@@ -6,6 +6,8 @@ import SwiftUI
 struct CursorIndicatorView: View {
     let isProcessing: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.sottoAccessibilityPreview) private var accessibilityPreview
     @State private var pulsing = false
 
     private var status: SottoStatusPresentation {
@@ -14,23 +16,36 @@ struct CursorIndicatorView: View {
 
     var body: some View {
         ZStack {
-            if isProcessing {
-                Circle()
-                    .strokeBorder(SottoDesign.accent, lineWidth: SottoDesign.spacing / 8)
-                    .frame(width: SottoDesign.spacing, height: SottoDesign.spacing)
+            if !reduceTransparency && !accessibilityPreview {
+                Circle().fill(.ultraThinMaterial)
             }
             Circle()
-                .fill(SottoDesign.accent)
-                .frame(width: SottoDesign.spacing / 2, height: SottoDesign.spacing / 2)
-                .scaleEffect(reduceMotion ? 1 : (pulsing ? 1.05 : 0.8))
-                .opacity(reduceMotion ? 1 : (pulsing ? 1 : 0.7))
-                .animation(reduceMotion ? nil : .easeInOut(duration: SottoDesign.contentDuration * 5).repeatForever(autoreverses: true), value: pulsing)
+                .fill(SottoDesign.charcoal.opacity(reduceTransparency || accessibilityPreview ? 1 : 0.72))
+                .overlay(Circle().strokeBorder(SottoDesign.cream.opacity(0.12)))
+            if isProcessing {
+                Circle()
+                    .strokeBorder(SottoDesign.accent, lineWidth: 2)
+                    .frame(width: 14, height: 14)
+                Circle()
+                    .fill(SottoDesign.accent)
+                    .frame(width: 4, height: 4)
+            } else {
+                Circle()
+                    .fill(SottoDesign.accent.opacity(0.28))
+                    .frame(width: 14, height: 14)
+                    .scaleEffect(reduceMotion ? 1 : (pulsing ? 1.1 : 0.85))
+                    .animation(reduceMotion ? nil : .easeInOut(duration: 1).repeatForever(autoreverses: true), value: pulsing)
+                Circle()
+                    .fill(SottoDesign.accent)
+                    .frame(width: 8, height: 8)
+            }
         }
         .frame(width: 24, height: 24)
-        .sottoFloatingControls()
+        .shadow(color: .black.opacity(0.35), radius: 6, y: 3)
         .accessibilityLabel(status.title)
-        .onAppear { pulsing = !reduceMotion }
-        .onChange(of: reduceMotion) { _, reduced in pulsing = !reduced }
+        .onAppear { pulsing = !reduceMotion && !isProcessing }
+        .onChange(of: reduceMotion) { _, reduced in pulsing = !reduced && !isProcessing }
+        .onChange(of: isProcessing) { _, processing in pulsing = !reduceMotion && !processing }
     }
 }
 

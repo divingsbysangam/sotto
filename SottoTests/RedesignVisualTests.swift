@@ -47,8 +47,10 @@ final class RedesignVisualTests: XCTestCase {
             return AnyView(MainWindowView(appState: state, settings: settings, onSave: nil, navigation: navigation))
         }
         let meter = CapsuleLevel(value: 0.65)
-        let floating = FloatingDictationModel()
+        let floating = FloatingDictationModel(modeName: "Mail Mode")
+        let floatingProcessing = FloatingDictationModel(state: .processing(status: "Preparing your transcript"), modeName: "Mail Mode")
         let floatingReady = FloatingDictationModel(state: .readyToPaste(text: "Please send the revised outline after lunch."))
+        let floatingLong = FloatingDictationModel(state: .processing(status: "Preparing a longer synthetic transcript on this Mac"), modeName: "A long mode name that needs truncation")
         let cases: [(String, AnyView, CGSize, Bool)] = [
             ("dashboard-500-light", main(.destination(.dashboard)), .init(width: 500, height: 400), false),
             ("dashboard-700-light", main(.destination(.dashboard)), .init(width: 700, height: 500), false),
@@ -74,8 +76,12 @@ final class RedesignVisualTests: XCTestCase {
             ("bottom-vocabulary-prompt-dark", AnyView(NotchCapsuleView(level: meter, isProcessing: false, prompt: CapsulePrompt(icon: "text.badge.plus", iconColor: SottoDesign.accent, text: "Add “Sample Term” to Vocabulary?", actions: [.init(title: "Add", handler: {})], onDismiss: {})).padding(24)), .init(width: 620, height: 160), true),
             ("bottom-agent-prompt-dark", AnyView(NotchCapsuleView(level: meter, isProcessing: false, prompt: CapsulePrompt(icon: "terminal", iconColor: SottoDesign.accent, text: "Agent finished in sample project", actions: [.init(title: "Reply", handler: {}), .init(title: "Skip", isPrimary: false, handler: {})])).padding(24)), .init(width: 620, height: 160), true),
             ("dot-listener", AnyView(CursorIndicatorView(isProcessing: false).frame(maxWidth: .infinity, maxHeight: .infinity)), .init(width: 180, height: 100), false),
+            ("dot-listener-dark", AnyView(CursorIndicatorView(isProcessing: false).frame(maxWidth: .infinity, maxHeight: .infinity)), .init(width: 180, height: 100), true),
+            ("dot-processing-dark", AnyView(CursorIndicatorView(isProcessing: true).frame(maxWidth: .infinity, maxHeight: .infinity)), .init(width: 180, height: 100), true),
             ("floating-listener", AnyView(FloatingDictationView(model: floating, level: meter, onCancel: {}, onPasteNow: {}).padding(20)), .init(width: 380, height: 340), false),
             ("floating-listener-dark", AnyView(FloatingDictationView(model: floating, level: meter, onCancel: {}, onPasteNow: {}).padding(20)), .init(width: 380, height: 340), true),
+            ("floating-processing-dark", AnyView(FloatingDictationView(model: floatingProcessing, level: meter, onCancel: {}, onPasteNow: {}).padding(20)), .init(width: 380, height: 340), true),
+            ("floating-long-status-dark", AnyView(FloatingDictationView(model: floatingLong, level: meter, onCancel: {}, onPasteNow: {}).padding(20)), .init(width: 380, height: 340), true),
             ("floating-ready-dark", AnyView(FloatingDictationView(model: floatingReady, level: meter, onCancel: {}, onPasteNow: {}).padding(20)), .init(width: 380, height: 340), true),
             ("menu-bar-light", AnyView(MenuBarView(appState: state, onOpenSettings: {}, onOpenHistory: {}, onNavigate: { _ in })), .init(width: 340, height: 650), false),
             ("menu-bar-dark", AnyView(MenuBarView(appState: state, onOpenSettings: {}, onOpenHistory: {}, onNavigate: { _ in })), .init(width: 340, height: 650), true)
