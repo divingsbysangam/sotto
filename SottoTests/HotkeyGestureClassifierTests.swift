@@ -60,6 +60,19 @@ final class HotkeyGestureClassifierTests: XCTestCase {
         XCTAssertEqual(c.state, .idle)
     }
 
+    func testQueuedDoubleTapUsesPhysicalEventTimeAfterSlowMicrophoneStart() {
+        var classifier = HotkeyGestureClassifier()
+        // Both releases reach the main thread after startup, but the input timestamps retain
+        // the actual quick tap/second tap interval.
+        let firstDown = InputEventTime.date(eventUptime: 100, now: at(0.9), currentUptime: 100.9)
+        let firstUp = InputEventTime.date(eventUptime: 100.1, now: at(0.95), currentUptime: 100.95)
+        let secondDown = InputEventTime.date(eventUptime: 100.3, now: at(0.96), currentUptime: 100.96)
+        XCTAssertEqual(classifier.keyDown(at: firstDown), .start)
+        XCTAssertNil(classifier.keyUp(at: firstUp))
+        XCTAssertEqual(classifier.keyDown(at: secondDown), .lockHandsFree)
+        XCTAssertEqual(classifier.state, .handsFree(keyIsDown: true))
+    }
+
     func testLoneTapIsDiscardedWhenTheWindowExpires() {
         var c = HotkeyGestureClassifier()
         _ = c.keyDown(at: at(0))

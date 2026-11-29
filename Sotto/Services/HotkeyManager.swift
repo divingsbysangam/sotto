@@ -6,7 +6,8 @@ import os
 final class HotkeyManager {
     private static let logger = Logger(subsystem: "com.divingsbysangam.sotto", category: "Hotkeys")
 
-    private var hotKey: HotKey?
+    private var hotKey: TimedRecordingHotKey?
+    private var fallbackHotKey: HotKey?
     private var onStart: (() -> Void)?
     private var onStop: (() -> Void)?
     private var onDiscard: (() -> Void)?
@@ -107,6 +108,7 @@ final class HotkeyManager {
 
     private func applyCurrentHotkey() {
         hotKey = nil
+        fallbackHotKey = nil
         dictationModifierHeld = false
         startModifierMonitorIfNeeded()
 
@@ -123,14 +125,26 @@ final class HotkeyManager {
         }
         Self.logger.notice("registered recording shortcut \(AppSettings.shortcutDisplayName(keyCode: keyCode, modifiers: modifiers.rawValue), privacy: .public)")
 
-        hotKey = HotKey(key: key, modifiers: modifiers)
-        hotKey?.keyDownHandler = { [weak self] in
+        hotKey = TimedRecordingHotKey(key: key, modifiers: modifiers, onDown: { [weak self] at in
             guard let self else { return }
-            self.handle(self.classifier.keyDown(), trigger: "key down")
-        }
-        hotKey?.keyUpHandler = { [weak self] in
+            self.handle(self.classifier.keyDown(at: at), trigger: "key down")
+        }, onUp: { [weak self] at in
             guard let self else { return }
-            self.handle(self.classifier.keyUp(), trigger: "key up")
+            self.handle(self.classifier.keyUp(at: at), trigger: "key up")
+        })
+        if hotKey == nil {
+            Self.logger.error("timed recording shortcut unavailable; using standard hotkey")
+            fallbackHotKey = HotKey(key: key, modifiers: modifiers)
+            fallbackHotKey?.keyDownHandler = { [weak self] in
+                guard let self else { return }
+                self.handle(self.classifier.keyDown(), trigger: "key down")
+            }
+            fallbackHotKey?.keyUpHandler = { [weak self] in
+                guard let self else { return }
+                self.handle(self.classifier.keyUp(), trigger: "key up")
+            }
+        } else {
+            Self.logger.notice("timed recording shortcut active")
         }
     }
 
@@ -147,42 +161,42 @@ final class HotkeyManager {
             modifierMonitor.stop()
             return
         }
-        modifierMonitor.onEvent = { [weak self] event in self?.handleModifier(event) }
+        modifierMonitor.onEvent = { [weak self] event, at in self?.handleModifier(event, at: at) }
         modifierMonitor.start()
     }
 
-    private func handleModifier(_ event: ModifierKeyMonitor.Event) {
+    private func handleModifier(_ event: ModifierKeyMonitor.Event, at: Date) {
         let dictationKey = settings.hotkeyModifierKey
         switch event {
         case .down(let key, let alone):
             if key == dictationKey, alone {
-                dictationModifierDown()
+                dictationModifierDown(at: at)
             } else if key == settings.commandModifierKey, alone, !commandModifierHeld, settings.commandModeEnabled {
                 commandModifierHeld = true
                 onCommandStart?()
             } else if key == settings.modeCycleKey, alone, isRecordingActive {
-                cycleKeyDownAt = Date()
+                cycleKeyDownAt = at
             } else {
                 cycleKeyDownAt = nil
             }
         case .up(let key):
             if key == dictationKey {
-                dictationModifierUp()
+                dictationModifierUp(at: at)
             } else if key == settings.commandModifierKey, commandModifierHeld {
                 commandModifierHeld = false
                 onCommandStop?()
             } else if key == settings.modeCycleKey, let downAt = cycleKeyDownAt {
                 cycleKeyDownAt = nil
-                if isRecordingActive, Date().timeIntervalSince(downAt) < 0.5 {
+                if isRecordingActive, at.timeIntervalSince(downAt) < 0.5 {
                     Self.logger.notice("mode cycle key tapped")
                     onCycleMode?()
                 }
             }
         case .controlOptionDown:
             // Keyboards without Fn: ⌃⌥ stands in for it.
-            if dictationKey == .fn { dictationModifierDown() }
+            if dictationKey == .fn { dictationModifierDown(at: at) }
         case .controlOptionUp:
-            if dictationKey == .fn { dictationModifierUp() }
+            if dictationKey == .fn { dictationModifierUp(at: at) }
         case .keyDown(let keyCode):
             cycleKeyDownAt = nil
             // A key pressed with the modifier held means it was a chord (right-⌥ e, Fn-Delete),
@@ -194,25 +208,25 @@ final class HotkeyManager {
         case .mouseDown:
             guard !mouseButtonHeld else { return }
             mouseButtonHeld = true
-            handle(classifier.keyDown(), trigger: "mouse down")
+            handle(classifier.keyDown(at: at), trigger: "mouse down")
         case .mouseUp:
             guard mouseButtonHeld else { return }
             mouseButtonHeld = false
             // A click toggles hands-free; holding past 0.6 s is push-to-talk.
-            handle(classifier.keyUp(lockingHandsFreeOnTap: true), trigger: "mouse up")
+            handle(classifier.keyUp(at: at, lockingHandsFreeOnTap: true), trigger: "mouse up")
         }
     }
 
-    private func dictationModifierDown() {
+    private func dictationModifierDown(at: Date) {
         guard !dictationModifierHeld else { return }
         dictationModifierHeld = true
-        handle(classifier.keyDown(), trigger: "modifier down")
+        handle(classifier.keyDown(at: at), trigger: "modifier down")
     }
 
-    private func dictationModifierUp() {
+    private func dictationModifierUp(at: Date) {
         guard dictationModifierHeld else { return }
         dictationModifierHeld = false
-        handle(classifier.keyUp(), trigger: "modifier up")
+        handle(classifier.keyUp(at: at), trigger: "modifier up")
     }
 
     // MARK: - Command Mode Key (N1)

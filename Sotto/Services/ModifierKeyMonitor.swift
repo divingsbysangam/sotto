@@ -24,7 +24,7 @@ final class ModifierKeyMonitor {
     private static let logger = Logger(subsystem: "com.divingsbysangam.sotto", category: "Hotkeys")
 
     /// Called on the main thread.
-    var onEvent: ((Event) -> Void)?
+    var onEvent: ((Event, Date) -> Void)?
 
     /// Read on the tap thread (to re-enable after a timeout) and written from main: locked.
     private var tap: CFMachPort? {
@@ -102,18 +102,19 @@ final class ModifierKeyMonitor {
 
     /// Runs on the tap thread. Returns true to swallow the event (only the bound mouse button).
     private func handle(type: CGEventType, event: CGEvent) -> Bool {
+        let occurredAt = InputEventTime.date(eventUptime: TimeInterval(event.timestamp) / 1_000_000_000)
         switch type {
         case .otherMouseDown, .otherMouseUp:
             guard let button = mouseButton,
                   Int(event.getIntegerValueField(.mouseEventButtonNumber)) == button else { return false }
-            deliver(type == .otherMouseDown ? .mouseDown : .mouseUp)
+            deliver(type == .otherMouseDown ? .mouseDown : .mouseUp, at: occurredAt)
             return true
         case .tapDisabledByTimeout, .tapDisabledByUserInput:
             if let tap { CGEvent.tapEnable(tap: tap, enable: true) }
         case .keyDown:
             let keyCode = Int(event.getIntegerValueField(.keyboardEventKeycode))
             if event.getIntegerValueField(.keyboardEventAutorepeat) == 0 {
-                deliver(.keyDown(keyCode: keyCode))
+                deliver(.keyDown(keyCode: keyCode), at: occurredAt)
             }
         case .flagsChanged:
             let keyCode = Int(event.getIntegerValueField(.keyboardEventKeycode))
@@ -121,9 +122,9 @@ final class ModifierKeyMonitor {
             if let key = ModifierKey(keyCode: keyCode) {
                 if flags.rawValue & key.deviceFlag != 0 {
                     let all: CGEventFlags = [.maskCommand, .maskAlternate, .maskShift, .maskControl, .maskSecondaryFn]
-                    deliver(.down(key, alone: flags.intersection(all).subtracting(key.genericFlag).isEmpty))
+                    deliver(.down(key, alone: flags.intersection(all).subtracting(key.genericFlag).isEmpty), at: occurredAt)
                 } else {
-                    deliver(.up(key))
+                    deliver(.up(key), at: occurredAt)
                 }
             }
             // ⌃⌥ alone (either side), for keyboards without Fn.
@@ -131,7 +132,7 @@ final class ModifierKeyMonitor {
             let bothDown = flags.contains(.maskControl) && flags.contains(.maskAlternate) && flags.intersection(others).isEmpty
             if bothDown != controlOptionDown {
                 controlOptionDown = bothDown
-                deliver(bothDown ? .controlOptionDown : .controlOptionUp)
+                deliver(bothDown ? .controlOptionDown : .controlOptionUp, at: occurredAt)
             }
         default:
             break
@@ -139,7 +140,7 @@ final class ModifierKeyMonitor {
         return false
     }
 
-    private func deliver(_ event: Event) {
-        DispatchQueue.main.async { [weak self] in self?.onEvent?(event) }
+    private func deliver(_ event: Event, at occurredAt: Date) {
+        DispatchQueue.main.async { [weak self] in self?.onEvent?(event, occurredAt) }
     }
 }

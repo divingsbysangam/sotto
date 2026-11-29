@@ -119,6 +119,12 @@ final class DictationPresentationTests: XCTestCase {
         let cancelled = await service.output(text: "Must not be written", shouldProceed: { false })
         XCTAssertEqual(cancelled, .cancelled)
         XCTAssertEqual(board.string(forType: .string), "Synthetic output")
+        settings.outputMode = .autoPaste
+        let blank = await service.output(text: " \n ")
+        XCTAssertEqual(blank, .cancelled)
+        let blankPasteLast = await service.pasteRestoringClipboard(" \n ")
+        XCTAssertEqual(blankPasteLast, .cancelled)
+        XCTAssertEqual(board.string(forType: .string), "Synthetic output")
     }
 
     @MainActor func testHistoryObservationAndStatisticsTrackRealStoreMutations() throws {
