@@ -102,6 +102,8 @@ struct SottoStatusPresentation {
     var tone: Tone = .neutral
     var progress: Double? = nil
     var actionTitle: String? = nil
+    /// Readiness identity, distinct from successful output's ready tone.
+    var usesSoftWaveMark = false
 
     var color: Color {
         switch tone {
@@ -202,12 +204,24 @@ struct SottoIconButton: View {
 }
 
 struct SottoStatusView: View {
+    enum Style { case standard, softWaveCard, softWaveCompact }
     let status: SottoStatusPresentation
     var onAction: (() -> Void)? = nil
+    var style: Style = .standard
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.sottoAccessibilityPreview) private var accessibilityPreview
 
     var body: some View {
+        Group {
+            switch style {
+            case .standard: standardContent
+            case .softWaveCard, .softWaveCompact:
+                SoftWaveStatusView(status: status, onAction: onAction, compact: style == .softWaveCompact)
+            }
+        }
+    }
+
+    private var standardContent: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .top, spacing: 12) {
                 Image(systemName: status.symbol)

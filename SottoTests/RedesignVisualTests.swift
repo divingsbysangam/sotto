@@ -6,6 +6,72 @@ import XCTest
 /// Opt-in captures of actual product views, using the app's fully isolated test environment.
 /// No microphone capture, startup services, real history or general clipboard operations.
 final class RedesignVisualTests: XCTestCase {
+    @MainActor func testCaptureSoftWaveMenuAndStatusStates() async throws {
+        guard let path = ProcessInfo.processInfo.environment["SOTTO_REDESIGN_CAPTURE_DIR"],
+              !path.isEmpty, !path.contains("$(") else { throw XCTSkip("UI review captures are opt-in") }
+        XCTAssertEqual(ProcessInfo.processInfo.environment["SOTTO_TESTING"], "1")
+        guard NSScreen.main != nil else { throw XCTSkip("Window Server is unavailable") }
+        let directory = URL(fileURLWithPath: path, isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let state = AppState()
+        let history = TranscriptionHistoryManager.shared
+        let entry = TranscriptionEntry(text: "Let’s keep the first version small. I’ll send the revised outline after lunch.",
+                                       duration: 5, sourceApp: "Notes", outputMethod: .clipboard)
+        history.addEntry(entry)
+        defer { history.deleteEntry(entry) }
+        let cases: [(String, RecordingState, SpeechEnginePhase, Bool, String?, DictationOutput?)] = [
+            ("ready", .idle, .ready, true, nil, nil),
+            ("listening", .recording, .ready, true, nil, nil),
+            ("processing", .processing, .ready, true, nil, nil),
+            ("no-microphone", .idle, .ready, false, nil, nil),
+            ("not-installed", .idle, .notInstalled, true, nil, nil),
+            ("unloaded", .idle, .idle, true, nil, nil),
+            ("downloading", .idle, .downloading, true, nil, nil),
+            ("verifying", .idle, .verifying, true, nil, nil),
+            ("loading", .idle, .loading, true, nil, nil),
+            ("model-failed", .idle, .failed("Unable to load the speech model. Open speech settings to retry."), true, nil, nil),
+            ("error", .idle, .ready, true, "Recording interrupted. Your previous transcript is still available.", nil),
+            ("copied", .idle, .ready, true, nil, .output(.copiedMissingAccessibility))
+        ]
+        for (name, recording, phase, microphone, error, output) in cases {
+            let presentation = DictationPresentation.make(recording: recording, processingStatus: "Transcribing on this Mac…",
+                microphoneAllowed: microphone, accessibilityAllowed: true, engineName: "Whisper Turbo",
+                enginePhase: phase, progress: 0.6, fallbackNotice: nil, error: error, output: output)
+            state.recordingState = recording
+            state.audioLevel = 0.65
+            for dark in [false, true] {
+                let suffix = dark ? "dark" : "light"
+                let menu = MenuBarView(appState: state, onOpenSettings: {}, onOpenHistory: {},
+                                       onNavigate: { _ in }, statusPresentation: presentation)
+                try await capture(AnyView(menu), named: "soft-wave-menu-\(name)-\(suffix)",
+                                  size: .init(width: 320, height: 700), dark: dark, directory: directory)
+                let card = SottoStatusView(status: presentation.primary.status, onAction: {}, style: .softWaveCard)
+                try await capture(AnyView(card), named: "soft-wave-card-\(name)-\(suffix)",
+                                  size: .init(width: 339, height: 180), dark: dark, directory: directory)
+            }
+        }
+        state.recordingState = .idle
+        history.deleteEntry(entry)
+        let ready = DictationPresentation.make(recording: .idle, processingStatus: "", microphoneAllowed: true,
+            accessibilityAllowed: true, engineName: "Whisper Turbo", enginePhase: .ready,
+            progress: 0, fallbackNotice: nil, error: nil, output: nil)
+        let menu = MenuBarView(appState: state, onOpenSettings: {}, onOpenHistory: {}, onNavigate: { _ in }, statusPresentation: ready)
+        try await capture(AnyView(menu), named: "soft-wave-menu-empty", size: .init(width: 320, height: 650), dark: true, directory: directory)
+        let long = TranscriptionEntry(text: String(repeating: "This is a longer synthetic transcript for layout review. ", count: 20),
+                                     duration: 10, sourceApp: "A long application name for layout review", outputMethod: .clipboard)
+        history.addEntry(long)
+        defer { history.deleteEntry(long) }
+        try await capture(AnyView(menu), named: "soft-wave-menu-long", size: .init(width: 320, height: 700), dark: true, directory: directory)
+        let longStatus = SottoStatusPresentation(title: "Speech model needs attention", detail: String(repeating: "A longer engine status description. ", count: 8),
+            symbol: "exclamationmark.triangle.fill", tone: .attention, actionTitle: "Open Speech Settings")
+        try await capture(AnyView(SottoStatusView(status: longStatus, onAction: {}, style: .softWaveCard)),
+                          named: "soft-wave-card-long", size: .init(width: 280, height: 400), dark: true, directory: directory)
+        // System accessibility keys are read-only. The app's preview switch simulates
+        // increased contrast; this surface is already opaque and has no motion.
+        try await capture(AnyView(menu.environment(\.sottoAccessibilityPreview, true)),
+            named: "soft-wave-menu-accessibility", size: .init(width: 320, height: 700), dark: true, directory: directory)
+    }
+
     @MainActor func testCaptureWorkflowReviewMatrix() async throws {
         guard let path = ProcessInfo.processInfo.environment["SOTTO_REDESIGN_CAPTURE_DIR"],
               !path.isEmpty, !path.contains("$(") else { throw XCTSkip("UI review captures are opt-in") }
@@ -93,6 +159,9 @@ final class RedesignVisualTests: XCTestCase {
     }
 
     @MainActor private func capture(_ view: AnyView, named name: String, size: CGSize, dark: Bool, directory: URL) async throws {
+        let view = name.hasPrefix("soft-wave")
+            ? AnyView(view.frame(width: size.width, height: size.height, alignment: .topLeading).background(SottoDesign.charcoal))
+            : view
         let usesOpaqueFallback = name.hasPrefix("bottom-") || name.hasPrefix("floating-") || name.hasPrefix("dot-") || name.hasPrefix("menu-bar")
         let reviewView = usesOpaqueFallback
             ? AnyView(view.background(Color(nsColor: .windowBackgroundColor)).environment(\.sottoAccessibilityPreview, true))
@@ -109,6 +178,7 @@ final class RedesignVisualTests: XCTestCase {
         window.level = .floating
         window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         window.setContentSize(size)
+        host.view.setFrameSize(size)
         window.center()
         window.alphaValue = 0
         window.orderFront(nil)
