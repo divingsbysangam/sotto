@@ -4,6 +4,42 @@ import XCTest
 @testable import Sotto
 
 final class DictationPresentationTests: XCTestCase {
+    func testBrandMarkIdentifiesReadinessRatherThanSuccessfulOutput() {
+        XCTAssertTrue(presentation().primary.status.usesSoftWaveMark)
+        XCTAssertTrue(presentation(accessibility: false).primary.status.usesSoftWaveMark)
+        for output in [DictationOutput.output(.pasted), .output(.copied), .scratchpadSaved] {
+            let shown = presentation(output: output)
+            XCTAssertFalse(shown.primary.status.usesSoftWaveMark)
+            XCTAssertEqual(shown.readiness?.status.usesSoftWaveMark, true)
+        }
+        for phase in [SpeechEnginePhase.idle, .notInstalled, .downloading, .verifying, .loading, .failed("Unavailable")] {
+            XCTAssertFalse(presentation(phase: phase).primary.status.usesSoftWaveMark)
+        }
+        XCTAssertFalse(presentation(microphone: false).primary.status.usesSoftWaveMark)
+        XCTAssertFalse(presentation(error: "Interrupted").primary.status.usesSoftWaveMark)
+    }
+
+    func testListeningGuidanceDoesNotAssumeTheShortcutIsHeld() {
+        let shown = presentation(recording: .recording)
+        XCTAssertEqual(shown.primary.status.detail, "Speak naturally. Use your shortcut to finish. Press Escape to cancel.")
+        XCTAssertFalse(shown.primary.status.usesSoftWaveMark)
+        XCTAssertFalse(presentation(recording: .processing).primary.status.usesSoftWaveMark)
+    }
+
+    func testDownloadProgressIsBoundedAndEffectiveEngineDetailIsPreserved() {
+        for (progress, expected) in [(-0.5, 0.0), (0.4, 0.4), (1.5, 1.0)] {
+            let shown = DictationPresentation.make(recording: .idle, processingStatus: "",
+                microphoneAllowed: true, accessibilityAllowed: true, engineName: "Selected local engine",
+                enginePhase: .downloading, progress: progress, fallbackNotice: nil, error: nil, output: nil)
+            XCTAssertEqual(shown.primary.status.progress, expected)
+            XCTAssertTrue(shown.primary.status.detail.contains("Selected local engine"))
+        }
+    }
+
+    @MainActor func testReadyMarkAssetIsBundled() {
+        XCTAssertNotNil(NSImage(named: "SoftWaveMark"))
+    }
+
     private func presentation(
         recording: RecordingState = .idle,
         phase: SpeechEnginePhase = .ready,
