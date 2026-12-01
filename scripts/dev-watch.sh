@@ -30,6 +30,7 @@ changed_since() {
         find Sotto \( -name '*.swift' -o -path 'Sotto/Resources/*' -o -path '*.xcassets/*' \) \
             -type f ! -name '.DS_Store' -newer "$1" 2>/dev/null
         find SottoCLI -name '*.swift' -type f -newer "$1" 2>/dev/null
+        find SottoSpeechHelper -type f -newer "$1" 2>/dev/null
         find project.yml -newer "$1" 2>/dev/null
     } || true
 }

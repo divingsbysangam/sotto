@@ -64,6 +64,19 @@ targets:
         copy:
           destination: wrapper
           subpath: Contents/Helpers
+      - target: SottoSpeechHelper
+        embed: true
+        codeSign: false
+        copy:
+          destination: wrapper
+          subpath: Contents/MacOS
+    postBuildScripts:
+      - name: Embed speech helper LaunchAgent
+        script: |
+          mkdir -p "${TARGET_BUILD_DIR}/${WRAPPER_NAME}/Contents/Library/LaunchAgents"
+          rm -f "${TARGET_BUILD_DIR}/${WRAPPER_NAME}/Contents/Library/LaunchAgents/com.divingsbysangam.sotto.speech-helper.plist"
+          cp "${SRCROOT}/SottoSpeechHelper/com.divingsbysangam.sotto.whisper-service.plist" "${TARGET_BUILD_DIR}/${WRAPPER_NAME}/Contents/Library/LaunchAgents/"
+        basedOnDependencyAnalysis: false
     entitlements:
       path: Sotto/Sotto.entitlements
       properties:
@@ -133,6 +146,33 @@ targets:
         DEVELOPMENT_TEAM: ""
         SKIP_INSTALL: YES
 
+  SottoSpeechHelper:
+    type: tool
+    platform: macOS
+    sources:
+      - path: SottoSpeechHelper
+        excludes:
+          - "**/*.plist"
+      - path: Sotto/Services/SpeechHelperProtocol.swift
+      - path: Sotto/Services/SpeechBuildStamp.swift
+      - path: Sotto/Services/CodeSigningRequirement.swift
+      - path: Sotto/Services/HelperIdleController.swift
+      - path: Sotto/Services/ModelStorageMigration.swift
+      - path: Sotto/Services/LocalTranscriptionService.swift
+      - path: Sotto/Services/LocalWhisperTokenizer.swift
+      - path: Sotto/Services/PinnedTokenizerStore.swift
+      - path: Sotto/Models/SpeechModelTypes.swift
+      - path: Sotto/Utilities/AsyncTimeout.swift
+    dependencies:
+      - package: WhisperKit
+    settings:
+      base:
+        PRODUCT_NAME: SottoSpeechHelper
+        PRODUCT_BUNDLE_IDENTIFIER: com.divingsbysangam.sotto.speech-helper
+        SWIFT_VERSION: "5.9"
+        MACOSX_DEPLOYMENT_TARGET: "14.0"
+        SKIP_INSTALL: YES
+
   SottoTests:
     type: bundle.unit-test
     platform: macOS
@@ -156,5 +196,6 @@ schemes:
         SOTTO_TESTING: "1"
         SOTTO_REDESIGN_CAPTURE_DIR: "$(SOTTO_REDESIGN_CAPTURE_DIR)"
         SOTTO_ASR_BENCHMARK_DIR: "$(SOTTO_ASR_BENCHMARK_DIR)"
+        SOTTO_TEST_TOKENIZER_DIR: "$(SOTTO_TEST_TOKENIZER_DIR)"
       targets:
         - SottoTests

@@ -24,6 +24,8 @@ Sotto contacts the network only for these two things:
 
 After the models are installed, dictation works with no network connection.
 
+If **Keep speech model ready after Quit** is enabled, a local background helper may retain the speech model for up to 30 minutes after you quit Sotto. It can exit earlier under memory pressure. It receives audio locally for recognition, does not download files, and does not add a network service. Turn the setting off to stop it.
+
 ## Permissions
 
 | Permission | What Sotto uses it for |
@@ -46,7 +48,7 @@ The optional coding-agent relay exchanges short messages with Claude Code or Cur
 
 ## Removing your data
 
-Quit Sotto and delete `~/Library/Application Support/Sotto/`, the Whisper model folder under `~/Documents/huggingface/models/argmaxinc/whisperkit-coreml/`, and the app's preferences (`defaults delete com.divingsbysangam.sotto`).
+Turn off **Keep speech model ready after Quit**, quit Sotto, and delete `~/Library/Application Support/Sotto/` and the app's preferences (`defaults delete com.divingsbysangam.sotto`). If an older model or tokenizer remains under `~/Documents/huggingface/models/`, remove it only if no other app needs it.
 
 ## Changes
 

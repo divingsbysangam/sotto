@@ -1,17 +1,25 @@
 import Foundation
 import Observation
+import os
 
 /// Routes local Whisper recognition. Operations retain a stable engine for imported files.
 @Observable
 final class TranscriptionEngineManager {
     static let shared = TranscriptionEngineManager()
+    private static let logger = Logger(subsystem: "com.divingsbysangam.sotto", category: "ModelMigration")
 
     private let settings: AppSettings
     private let engines: [SpeechEngineID: any TranscriptionEngine]
+    private let usesInjectedEngines: Bool
+    @ObservationIgnored private let registrationOverride: SpeechHelperRegistration?
+    private var activeWhisperEngine: (any TranscriptionEngine)?
+    @ObservationIgnored private var remoteEngine: RemoteWhisperTranscriptionEngine?
+    @ObservationIgnored private var remoteUnavailableUntil: Date?
     private(set) var selectedID: SpeechEngineID
     private(set) var activeID: SpeechEngineID?
     private(set) var operationCount = 0
     private(set) var maintenanceError: String?
+    private(set) var helperFallbackActive = false
     @ObservationIgnored private var reservations: [UUID: SpeechEngineID] = [:]
 
     struct Operation {
@@ -22,10 +30,10 @@ final class TranscriptionEngineManager {
     var effectiveID: SpeechEngineID {
         SpeechEngineID.effective(selected: selectedID, languageMode: settings.languageMode)
     }
-    var engine: any TranscriptionEngine { engines[activeID ?? effectiveID]! }
-    var selectedEngine: any TranscriptionEngine { engines[selectedID]! }
+    var engine: any TranscriptionEngine { activeWhisperEngine ?? engines[activeID ?? effectiveID]! }
+    var selectedEngine: any TranscriptionEngine { activeWhisperEngine ?? engines[selectedID]! }
     var fallbackNotice: String? { nil }
-    var livePreviewAvailable: Bool { engines[effectiveID]!.capabilities.livePreview }
+    var livePreviewAvailable: Bool { engine.capabilities.livePreview }
 
     func engine(for id: SpeechEngineID) -> any TranscriptionEngine { engines[id]! }
 
@@ -38,8 +46,12 @@ final class TranscriptionEngineManager {
     /// N10: language code of the last transcription ("en", "es", …).
     private(set) var lastLanguage: String?
 
-    init(settings: AppSettings = .shared, engines: [SpeechEngineID: any TranscriptionEngine]? = nil) {
+    init(settings: AppSettings = .shared, engines: [SpeechEngineID: any TranscriptionEngine]? = nil,
+         remoteEngine: RemoteWhisperTranscriptionEngine? = nil, registration: SpeechHelperRegistration? = nil) {
         self.settings = settings
+        self.usesInjectedEngines = engines != nil && remoteEngine == nil
+        self.remoteEngine = remoteEngine
+        self.registrationOverride = registration
         selectedID = .whisper
         settings.speechEngine = .whisper
         self.engines = engines ?? [.whisper: WhisperTranscriptionEngine()]
@@ -63,11 +75,78 @@ final class TranscriptionEngineManager {
     }
 
     @MainActor private func activate(_ id: SpeechEngineID) async throws -> any TranscriptionEngine {
-        let next = engines[id]!
+        try migrateModelIfNeeded()
+        let local = engines[id]!
         activeID = id
-        try await next.prepare()
+        guard !usesInjectedEngines, settings.keepModelWarmAfterQuit,
+              remoteUnavailableUntil.map({ $0 <= Date() }) ?? true,
+              await registration.ensureRegistered(enabled: true) else {
+            helperFallbackActive = !usesInjectedEngines && settings.keepModelWarmAfterQuit
+            activeWhisperEngine = local
+            try await local.prepare()
+            try Task.checkCancellation()
+            return local
+        }
+        if remoteEngine == nil {
+            remoteEngine = RemoteWhisperTranscriptionEngine(client: SpeechHelperClient(), settings: settings)
+        }
+        guard let remoteEngine else { throw SpeechHelperClientError.unavailable }
+        if activeWhisperEngine !== remoteEngine { await local.unload() }
+        activeWhisperEngine = remoteEngine
+        do { try await remoteEngine.prepare() }
+        catch is CancellationError { throw CancellationError() }
+        catch { return try await fallbackToLocal(local) }
+        helperFallbackActive = false
         try Task.checkCancellation()
-        return next
+        return remoteEngine
+    }
+
+    @MainActor private var registration: SpeechHelperRegistration { registrationOverride ?? .shared }
+
+    @MainActor private func fallbackToLocal(_ local: any TranscriptionEngine) async throws -> any TranscriptionEngine {
+        helperFallbackActive = true
+        if let remoteEngine { await remoteEngine.unload() }
+        do { try await registration.disable() }
+        catch {
+            throw LocalTranscriptionError.modelUnavailable("The speech helper could not be stopped safely. Retry or reopen Sotto.")
+        }
+        remoteUnavailableUntil = Date().addingTimeInterval(60)
+        activeWhisperEngine = local
+        try await local.prepare()
+        return local
+    }
+
+    @MainActor func setKeepModelWarmAfterQuit(_ enabled: Bool) async {
+        await ModelWorkGate.shared.acquire()
+        guard settings.keepModelWarmAfterQuit == enabled else { ModelWorkGate.shared.release(); return }
+        if !enabled {
+            if let remoteEngine { await remoteEngine.unload() }
+            do { try await registration.disable(); maintenanceError = nil }
+            catch { maintenanceError = "The speech helper could not be stopped. Try again." }
+            activeWhisperEngine = engines[.whisper]
+            helperFallbackActive = false
+        } else {
+            remoteUnavailableUntil = nil
+        }
+        ModelWorkGate.shared.release()
+        if enabled { await prepare() }
+    }
+
+    @MainActor private func migrateModelIfNeeded() throws {
+        guard !settings.whisperModelMigrationComplete,
+              ProcessInfo.processInfo.environment["SOTTO_TESTING"] != "1" else { return }
+        do {
+            _ = try ModelStorageMigration.migrate(oldRepo: ModelStorageMigration.sourceRepo,
+                newRepo: ModelStorageMigration.destinationRepo, variant: WhisperModel.largev3Turbo.rawValue)
+            let manifest = try PinnedTokenizerStore.manifest(at: Bundle.main.url(forResource: "tokenizer-manifest", withExtension: "json"))
+            _ = try ModelStorageMigration.copyTokenizer(oldFolder: ModelStorageMigration.sourceTokenizer,
+                newFolder: PinnedTokenizerStore.folder(downloadBase: ModelStorageMigration.downloadBase), manifest: manifest)
+            settings.whisperModelMigrationComplete = true
+        } catch ModelStorageMigration.MigrationError.rollbackFailed {
+            throw LocalTranscriptionError.modelUnavailable("The model move could not be rolled back. Check the model folders before retrying.")
+        } catch {
+            Self.logger.error("Model migration failed; existing files were preserved.")
+        }
     }
 
     @MainActor
@@ -75,8 +154,15 @@ final class TranscriptionEngineManager {
         let id = effectiveID
         await ModelWorkGate.shared.acquire()
         defer { ModelWorkGate.shared.release() }
-        if retry && id == .whisper { await LocalTranscriptionService.shared.retryLoad() }
-        do { _ = try await activate(id) }
+        do {
+            try migrateModelIfNeeded()
+            if retry && id == .whisper {
+                remoteUnavailableUntil = nil
+                if activeWhisperEngine is WhisperTranscriptionEngine { await LocalTranscriptionService.shared.retryLoad() }
+            }
+            _ = try await activate(id)
+            maintenanceError = nil
+        }
         catch { maintenanceError = error.localizedDescription }
     }
 
@@ -87,8 +173,15 @@ final class TranscriptionEngineManager {
         await ModelWorkGate.shared.acquire()
         defer { ModelWorkGate.shared.release() }
         try Task.checkCancellation()
-        let engine = try await activate(id)
-        let text = try await engine.transcribe(audioURL: audioURL, translate: translate)
+        var engine = try await activate(id)
+        let text: String
+        do { text = try await engine.transcribe(audioURL: audioURL, translate: translate) }
+        catch is CancellationError { throw CancellationError() }
+        catch {
+            guard !usesInjectedEngines, engine is RemoteWhisperTranscriptionEngine else { throw error }
+            engine = try await fallbackToLocal(engines[id]!)
+            text = try await engine.transcribe(audioURL: audioURL, translate: translate)
+        }
         try Task.checkCancellation()
         lastLanguage = engine.lastLanguage
         return applyRules ? corrected(text) : text
@@ -99,7 +192,7 @@ final class TranscriptionEngineManager {
         await ModelWorkGate.shared.acquire()
         defer { ModelWorkGate.shared.release() }
         guard !Task.isCancelled else { return nil }
-        return await engines[.whisper]!.previewTranscribe(samples)
+        return await engine.previewTranscribe(samples)
     }
 
     func corrected(_ input: String) -> String {

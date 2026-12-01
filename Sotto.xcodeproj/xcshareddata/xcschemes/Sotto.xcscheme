@@ -69,6 +69,11 @@
             value = "1"
             isEnabled = "YES">
          </EnvironmentVariable>
+         <EnvironmentVariable
+            key = "SOTTO_TEST_TOKENIZER_DIR"
+            value = "$(SOTTO_TEST_TOKENIZER_DIR)"
+            isEnabled = "YES">
+         </EnvironmentVariable>
       </EnvironmentVariables>
    </TestAction>
    <LaunchAction

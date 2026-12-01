@@ -637,9 +637,12 @@ struct TranscriptionSettingsSection: View {
 struct SystemSettingsSection: View {
     var settings: AppSettings
     var onSave: (() -> Void)?
+    private let registration = SpeechHelperRegistration.shared
+    private let transcriptionManager = TranscriptionEngineManager.shared
 
     @State private var launchAtLogin: Bool = false
     @State private var showDockIcon: Bool = true
+    @State private var keepModelWarmAfterQuit: Bool = true
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -651,6 +654,26 @@ struct SystemSettingsSection: View {
                     Text("Start Sotto automatically when you log in to your Mac")
                         .font(.caption)
                         .foregroundColor(.secondary)
+                }
+            }
+
+            GroupBox {
+                VStack(alignment: .leading, spacing: 12) {
+                    Toggle("Keep speech model ready after Quit", isOn: Binding(
+                        get: { keepModelWarmAfterQuit },
+                        set: { enabled in
+                            keepModelWarmAfterQuit = enabled
+                            settings.keepModelWarmAfterQuit = enabled
+                            Task { await transcriptionManager.setKeepModelWarmAfterQuit(enabled) }
+                            onSave?()
+                        }
+                    ))
+                    Text(helperStatus)
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                    if registration.state == .needsApproval {
+                        Button("Open Login Items") { SMAppService.openSystemSettingsLoginItems() }
+                    }
                 }
             }
 
@@ -696,11 +719,31 @@ struct SystemSettingsSection: View {
         .onAppear { loadSettings() }
         .onChange(of: launchAtLogin) { applyLaunchAtLogin() }
         .onChange(of: showDockIcon) { applyDockIconVisibility() }
+        .task {
+            while !Task.isCancelled {
+                registration.refresh(enabled: settings.keepModelWarmAfterQuit)
+                try? await Task.sleep(nanoseconds: 2_000_000_000)
+            }
+        }
+    }
+
+    private var helperStatus: String {
+        if !settings.keepModelWarmAfterQuit { return "The speech model is released when Sotto quits." }
+        if registration.state != .needsApproval && transcriptionManager.helperFallbackActive {
+            return "The helper is unavailable. Sotto can still dictate without it."
+        }
+        switch registration.state {
+        case .enabled: return "Keeps the model in memory for up to 30 minutes after quitting."
+        case .needsApproval: return "Needs approval in Login Items. Sotto can still dictate without it."
+        case .disabled, .notRegistered: return "Preparing the background speech helper."
+        case .unavailable: return "The helper is unavailable. Sotto can still dictate without it."
+        }
     }
 
     private func loadSettings() {
         launchAtLogin = settings.launchAtLogin
         showDockIcon = settings.showDockIcon
+        keepModelWarmAfterQuit = settings.keepModelWarmAfterQuit
     }
 
     private func applyLaunchAtLogin() {

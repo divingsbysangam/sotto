@@ -55,7 +55,7 @@ Whisper Large v3 Turbo is Sotto's speech engine. It supports language detection,
 |---|---:|---|
 | Whisper Large v3 Turbo | About 1.6 GB | Dictation and imports |
 
-The model download is pinned by revision and SHA-256. After installation, dictation works offline. See [third-party notices](THIRD_PARTY_NOTICES.md) for model sources and licenses.
+The model and tokenizer downloads are pinned by revision and SHA-256. After installation, dictation works offline. Settings → System can keep the speech model ready in a local background helper for up to 30 minutes after Quit; macOS may release it sooner under memory pressure. Turn the setting off to stop the helper. See [third-party notices](THIRD_PARTY_NOTICES.md) for model sources and licenses.
 
 ## Permissions
 

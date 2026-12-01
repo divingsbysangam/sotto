@@ -64,6 +64,7 @@ final class RedesignVisualTests: XCTestCase {
             ("settings-general", main(.settings(.general)), .init(width: 700, height: 650), false),
             ("settings-speech", main(.settings(.transcription)), .init(width: 700, height: 650), true),
             ("settings-system", main(.settings(.system)), .init(width: 700, height: 650), false),
+            ("settings-system-dark", main(.settings(.system)), .init(width: 700, height: 650), true),
             ("help", main(.destination(.help)), .init(width: 700, height: 500), false),
             ("scratchpad", AnyView(ScratchpadView(appState: state)), .init(width: 760, height: 480), true),
             ("onboarding-microphone", AnyView(OnboardingView(appState: state, onFinish: {})), .init(width: 520, height: 500), false),
