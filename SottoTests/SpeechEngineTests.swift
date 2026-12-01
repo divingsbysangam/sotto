@@ -63,7 +63,7 @@ final class SpeechEngineTests: XCTestCase {
 
     @MainActor func testVocabularyRunsBeforeSingleReplacementPass() async throws {
         let settings = isolatedSettings()
-        settings.customVocabulary = "Sotto"
+        settings.addToVocabulary(["Sotto"])
         settings.replacements = [TextReplacement(spoken: "Sotto", written: "Ready"), TextReplacement(spoken: "Ready", written: "Twice")]
         let engine = FakeSpeechEngine()
         engine.output = "soto is ready"

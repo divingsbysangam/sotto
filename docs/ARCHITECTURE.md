@@ -50,7 +50,7 @@ Sotto/
     AppSettings.swift        all user settings (UserDefaults)
     AppMode.swift            App Modes: per-app/site cleanup prompts
     TranscriptionHistory.swift, HistoryStore.swift   history + SQLite store
-    VocabularyRules.swift    replacements and snippets models
+    VocabularyRules.swift    words, replacements and snippets models
     NotesManager.swift       Scratchpad notes
   Services/
     RecordingService.swift, AudioInputDevices.swift, AudioArchive.swift

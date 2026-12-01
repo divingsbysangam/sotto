@@ -83,7 +83,7 @@ final class RedesignVisualTests: XCTestCase {
         let state = AppState()
         let settings = AppSettings.shared
         let history = TranscriptionHistoryManager.shared
-        settings.customVocabulary = "Sotto, Core ML, Telugu"
+        settings.vocabularyWords = ["Sotto", "Core ML", "Telugu"].map { VocabWord(text: $0) }
         settings.recordingUIStyle = .dot
         settings.languageMode = .auto
         let entry = TranscriptionEntry(text: "Please send the revised outline after lunch.", duration: 4,
@@ -127,6 +127,7 @@ final class RedesignVisualTests: XCTestCase {
             ("app-modes", main(.destination(.appModes)), .init(width: 700, height: 650), false),
             ("mode-editor", AnyView(ModeEditorSheet(mode: settings.appModes[0], isNew: false, onSave: { _ in })), .init(width: 560, height: 650), true),
             ("vocabulary", main(.destination(.vocabulary)), .init(width: 700, height: 500), false),
+            ("vocabulary-dark", main(.destination(.vocabulary)), .init(width: 700, height: 500), true),
             ("settings-general", main(.settings(.general)), .init(width: 700, height: 650), false),
             ("settings-speech", main(.settings(.transcription)), .init(width: 700, height: 650), true),
             ("settings-system", main(.settings(.system)), .init(width: 700, height: 650), false),

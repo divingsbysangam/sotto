@@ -87,6 +87,7 @@
 		9A9B870251089509B6B16C68 /* TranscriptionResult.swift in Sources */ = {isa = PBXBuildFile; fileRef = A4D7297B484D4BC02715A4EE /* TranscriptionResult.swift */; };
 		9C8D0758FA05032D36819C2B /* ModeTransferViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 10384247C87119ED74BD8AF0 /* ModeTransferViews.swift */; };
 		9D9C470E6BC2948B1A628C56 /* CodeSigningRequirementTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 34702E9C60D1F3DD7898E66B /* CodeSigningRequirementTests.swift */; };
+		9EBABF3CE2E5C538B70D4E01 /* VocabularyWordsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 629C1B4B81D10F8726B8D9F1 /* VocabularyWordsTests.swift */; };
 		A0060519690B6FE4EAD08115 /* SoftWaveStatusView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 330E33331E208FDB5D9274CA /* SoftWaveStatusView.swift */; };
 		A10B567A33B4CA245EC940C9 /* DictationPresentationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D9B77D2A8B7B615258641B60 /* DictationPresentationTests.swift */; };
 		A31639F914E8B2FB74F64BB7 /* MenuBarView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A14EA05532D5F071D2DB589D /* MenuBarView.swift */; };
@@ -231,6 +232,7 @@
 		57E157782C343CA0774EB3C8 /* HotkeyGestureClassifierTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HotkeyGestureClassifierTests.swift; sourceTree = "<group>"; };
 		5BA4E74C4E97569CC7855BEF /* LocalWhisperTokenizer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalWhisperTokenizer.swift; sourceTree = "<group>"; };
 		5F5FDF398D136AA092E5AB5D /* AppMode.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppMode.swift; sourceTree = "<group>"; };
+		629C1B4B81D10F8726B8D9F1 /* VocabularyWordsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VocabularyWordsTests.swift; sourceTree = "<group>"; };
 		64C06CB374833743A6F11E23 /* SpeechHelperRegistrationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeechHelperRegistrationTests.swift; sourceTree = "<group>"; };
 		66835442614DC884F9CFD766 /* FloatingDictationWindow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FloatingDictationWindow.swift; sourceTree = "<group>"; };
 		66E4B8932CDDA2256B693434 /* SpeechEngineSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeechEngineSettings.swift; sourceTree = "<group>"; };
@@ -369,6 +371,7 @@
 				F06F5E511057A25B0892D164 /* SpeechHelperProtocolTests.swift */,
 				64C06CB374833743A6F11E23 /* SpeechHelperRegistrationTests.swift */,
 				57B184D9B4150410075217B8 /* SpeechRequestOptionsTests.swift */,
+				629C1B4B81D10F8726B8D9F1 /* VocabularyWordsTests.swift */,
 			);
 			path = SottoTests;
 			sourceTree = "<group>";
@@ -746,6 +749,7 @@
 				94604BA275BFD4CAF5A6C3DA /* SpeechHelperProtocolTests.swift in Sources */,
 				B9AA6F359A1424CBDC1C0DC0 /* SpeechHelperRegistrationTests.swift in Sources */,
 				61C8281FAFB54D531F652498 /* SpeechRequestOptionsTests.swift in Sources */,
+				9EBABF3CE2E5C538B70D4E01 /* VocabularyWordsTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

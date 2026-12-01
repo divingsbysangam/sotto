@@ -287,16 +287,14 @@ final class AppSettings {
         set { defaults.set(Int(newValue), forKey: "copyLastModifiers") }
     }
 
-    var customVocabulary: String {
-        get { defaults.string(forKey: "customVocabulary") ?? "" }
-        set { defaults.set(newValue, forKey: "customVocabulary") }
+    /// Vocabulary → Words, with identities preserved across edits and launches.
+    var vocabularyWords: [VocabWord] {
+        get { decoded([VocabWord].self, forKey: "vocabularyWords") ?? [] }
+        set { encode(newValue, forKey: "vocabularyWords") }
     }
 
     var vocabularyList: [String] {
-        customVocabulary
-            .components(separatedBy: ",")
-            .map { $0.trimmingCharacters(in: .whitespaces) }
-            .filter { !$0.isEmpty }
+        vocabularyWords.map(\.text)
     }
 
     /// Vocabulary words from a text selection: split on commas and line breaks (commas separate
@@ -317,12 +315,16 @@ final class AppSettings {
     /// Adds words that aren't already in Vocabulary (case-insensitive). Returns the ones added.
     @discardableResult
     func addToVocabulary(_ words: [String]) -> [String] {
-        var existing = Set(vocabularyList.map { $0.lowercased() })
-        let added = words.filter { existing.insert($0.lowercased()).inserted }
+        let current = vocabularyWords
+        let added = VocabularyInput.additions(from: words.joined(separator: ","), existing: current.map(\.text))
         if !added.isEmpty {
-            customVocabulary = (vocabularyList + added).joined(separator: ", ")
+            vocabularyWords = current + added.map { VocabWord(text: $0) }
         }
         return added
+    }
+
+    func removeVocabularyWord(id: UUID) {
+        vocabularyWords = vocabularyWords.filter { $0.id != id }
     }
 
     /// Vocabulary → Replacements, applied to every transcript before cleanup.
@@ -575,6 +577,20 @@ final class AppSettings {
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
+        // Preserve the legacy string for older builds; never import it again after edits
+        // (including Clear All), even if the user downgrades and later upgrades.
+        let vocabularyMigrationKey = "didMigrateVocabularyWords"
+        if defaults.object(forKey: vocabularyMigrationKey) == nil {
+            if defaults.data(forKey: "vocabularyWords") == nil {
+                let legacy = defaults.string(forKey: "customVocabulary") ?? ""
+                let words = VocabularyInput.additions(from: legacy, existing: [])
+                if !words.isEmpty {
+                    vocabularyWords = words.map { VocabWord(text: $0) }
+                }
+            }
+            defaults.set(true, forKey: vocabularyMigrationKey)
+        }
+
         // Default OFF: screen OCR is optional and has crashed dictation in the past.
         if defaults.object(forKey: "enableScreenContext") == nil {
             defaults.set(false, forKey: "enableScreenContext")
