@@ -74,7 +74,9 @@ Grant these when prompted, or later in System Settings → Privacy & Security:
 - **Accessibility** to paste into the focused app.
 - **Screen Recording** only if you turn on Settings → General → Screen Context.
 
-Sotto then downloads the Whisper Large v3 Turbo model (about 1.6 GB, once) into `~/Documents/huggingface/models/argmaxinc/whisperkit-coreml/`. After that, dictation works offline. Settings → Transcription shows progress, "Model ready", or an error with a **Retry** button.
+Sotto stores the Whisper Large v3 Turbo model (about 1.6 GB) and its pinned tokenizer under `~/Library/Application Support/Sotto/Models/models/`. On upgrade, Sotto attempts to move the existing model from `~/Documents/huggingface/models/argmaxinc/whisperkit-coreml/` and copies the verified tokenizer; if a move cannot be completed, the original files are preserved. Otherwise the app downloads missing files. After setup, dictation works offline. Settings → Transcription shows progress, "Model ready", or an error with a **Retry** button.
+
+Settings → System has a **Keep speech model ready after Quit** switch. When enabled, a signed local helper holds the model for up to 30 minutes after Sotto quits, unless macOS reports memory pressure. The helper does not download files. If macOS asks for approval, use **Open Login Items** in Settings; if the helper is unavailable, Sotto falls back to its normal in-app model. A free Apple Development signing identity can be selected with `SIGN_IDENTITY="Apple Development: ..." ./scripts/build-and-install.sh`; on some Macs the self-signed identity does not reliably support helper updates. Switching signing identities can require granting macOS permissions again. No paid Apple Developer Program membership is needed for this local development identity.
 
 ## Tests
 
@@ -94,6 +96,8 @@ Microphone capture, Accessibility paste and screen context need an interactive d
 ./scripts/install-launch-agent.sh              # install
 ./scripts/install-launch-agent.sh --uninstall  # remove
 ```
+
+This optional whole-app crash recovery agent is separate from the speech helper controlled in Settings. It does not keep Whisper ready after Quit.
 
 If you use it, turn off "Launch at Login" inside Sotto to avoid starting twice.
 

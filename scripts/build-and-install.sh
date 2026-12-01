@@ -85,6 +85,8 @@ echo "✅ Info.plist privacy + Sparkle keys present after xcodegen"
 # Step 1: Kill running app
 echo ""
 echo "📍 Step 1: Stopping running Sotto..."
+launchctl bootout "gui/$UID/com.divingsbysangam.sotto.speech-helper" 2>/dev/null || true
+launchctl bootout "gui/$UID/com.divingsbysangam.sotto.whisper-service" 2>/dev/null || true
 # Find Sotto PIDs precisely and terminate them (avoids pkill -f name matching).
 for PID in $(pgrep -x "$APP_NAME" 2>/dev/null || true); do
     kill "$PID" 2>/dev/null || true
@@ -165,6 +167,11 @@ if [ -n "${SOTTO_BUNDLE_ID:-}" ] && [ "$SOTTO_BUNDLE_ID" != "$BUNDLE_ID" ]; then
     BUNDLE_ID="$SOTTO_BUNDLE_ID"
 fi
 
+# Give every installed build a distinct helper handshake without changing Sparkle's version.
+BUILD_STAMP="$(uuidgen)"
+/usr/libexec/PlistBuddy -c "Set :SottoBuildStamp $BUILD_STAMP" "$APP_PATH/Contents/Info.plist" 2>/dev/null || \
+    /usr/libexec/PlistBuddy -c "Add :SottoBuildStamp string $BUILD_STAMP" "$APP_PATH/Contents/Info.plist"
+
 # Step 4: Sign with the stable identity (frameworks first, then the app)
 echo "📍 Step 4: Signing with '$CODESIGN_ID'..."
 if [ -d "$APP_PATH/Contents/Frameworks/Sparkle.framework" ]; then
@@ -177,8 +184,10 @@ if [ ! -x "$CLI_PATH" ]; then
     exit 1
 fi
 codesign --force --options runtime --sign "$CODESIGN_ID" "$CLI_PATH"
-codesign --force --deep --options runtime \
+codesign --force --options runtime --identifier com.divingsbysangam.sotto.speech-helper --sign "$CODESIGN_ID" "$APP_PATH/Contents/MacOS/SottoSpeechHelper"
+codesign --force --options runtime \
     --entitlements "$PROJECT_DIR/Sotto/Sotto.entitlements" --sign "$CODESIGN_ID" "$APP_PATH"
+codesign --verify --deep --strict "$APP_PATH"
 echo "✅ Code signing complete"
 echo "   Designated requirement:"
 codesign -d -r- "$APP_PATH" 2>&1 | sed 's/^/     /' || true

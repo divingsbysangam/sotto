@@ -21,31 +21,6 @@ enum OutputMode: String, Codable, CaseIterable {
     case autoPaste = "autoPaste"
 }
 
-/// Sotto ships exactly one WhisperKit model: OpenAI Whisper Large v3 Turbo
-/// (the Sept 2024 `v20240930` release — 4 decoder layers) from `argmaxinc/whisperkit-coreml`.
-///
-/// Note: the similarly named `openai_whisper-large-v3_turbo` folder in that repo is Argmax's
-/// older full large-v3 build (~3.2GB), not OpenAI's Turbo model.
-enum WhisperModel: String, CaseIterable {
-    case largev3Turbo = "openai_whisper-large-v3-v20240930_turbo"
-
-    var displayName: String {
-        switch self {
-        case .largev3Turbo: return "Whisper Large v3 Turbo (~1.6GB)"
-        }
-    }
-}
-
-/// N10: which language(s) dictation expects.
-enum DictationLanguageMode: String, CaseIterable {
-    /// English only (the default; fastest and most accurate for English).
-    case english
-    /// Whisper detects the language for each stretch of speech (mixed-language dictation).
-    case auto
-    /// One to three chosen languages: the likeliest of them is used for each dictation.
-    case chosen
-}
-
 /// How long history keeps something. `maxAge`: nil = forever, 0 = nothing is kept.
 enum RetentionPeriod: String, CaseIterable {
     case off
@@ -111,6 +86,11 @@ final class AppSettings {
     }()
 
     private let defaults: UserDefaults
+
+    var whisperModelMigrationComplete: Bool {
+        get { defaults.bool(forKey: "whisperModelMigrationComplete") }
+        set { defaults.set(newValue, forKey: "whisperModelMigrationComplete") }
+    }
 
     var outputMode: OutputMode {
         get {
@@ -577,6 +557,11 @@ final class AppSettings {
     }
 
     // MARK: - System Settings
+
+    var keepModelWarmAfterQuit: Bool {
+        get { defaults.object(forKey: "keepModelWarmAfterQuit") as? Bool ?? true }
+        set { defaults.set(newValue, forKey: "keepModelWarmAfterQuit") }
+    }
 
     var launchAtLogin: Bool {
         get { defaults.object(forKey: "launchAtLogin") as? Bool ?? true }  // Default on: always-on app

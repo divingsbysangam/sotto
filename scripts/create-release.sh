@@ -81,6 +81,9 @@ if [ "$BUILT_VERSION" != "$VERSION" ] || [ "$BUILT_BUILD" != "$BUILD_NUMBER" ]; 
     exit 1
 fi
 echo "   $BUNDLE_ID $BUILT_VERSION ($BUILT_BUILD)"
+BUILD_STAMP="$(uuidgen)"
+/usr/libexec/PlistBuddy -c "Set :SottoBuildStamp $BUILD_STAMP" "$APP_PATH/Contents/Info.plist" 2>/dev/null || \
+    /usr/libexec/PlistBuddy -c "Add :SottoBuildStamp string $BUILD_STAMP" "$APP_PATH/Contents/Info.plist"
 
 echo ""
 echo "Step 2: Signing with '$SIGN_IDENTITY' (same order as build-and-install.sh)..."
@@ -88,7 +91,8 @@ if [ -d "$APP_PATH/Contents/Frameworks/Sparkle.framework" ]; then
     codesign --force --sign "$SIGN_IDENTITY" "$APP_PATH/Contents/Frameworks/Sparkle.framework"
 fi
 codesign --force --options runtime --sign "$SIGN_IDENTITY" "$APP_PATH/Contents/Helpers/sotto"
-codesign --force --deep --options runtime \
+codesign --force --options runtime --identifier com.divingsbysangam.sotto.speech-helper --sign "$SIGN_IDENTITY" "$APP_PATH/Contents/MacOS/SottoSpeechHelper"
+codesign --force --options runtime \
     --entitlements "$PROJECT_DIR/Sotto/Sotto.entitlements" --sign "$SIGN_IDENTITY" "$APP_PATH"
 codesign --verify --deep --strict "$APP_PATH"
 echo "   signature verified"

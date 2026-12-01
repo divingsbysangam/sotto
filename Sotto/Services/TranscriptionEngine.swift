@@ -59,6 +59,10 @@ final class WhisperTranscriptionEngine: TranscriptionEngine {
     let id: SpeechEngineID = .whisper
     let capabilities = SpeechEngineCapabilities.whisper
     private let service = LocalTranscriptionService.shared
+    private var requestOptions: SpeechRequestOptions {
+        let settings = AppSettings.shared
+        return SpeechRequestOptions(languageMode: settings.languageMode, languages: settings.dictationLanguages, vocabulary: settings.vocabularyList)
+    }
     var phase: SpeechEnginePhase {
         switch service.phase {
         case .idle: return .idle
@@ -83,10 +87,10 @@ final class WhisperTranscriptionEngine: TranscriptionEngine {
     }
     @MainActor func transcribe(audioURL: URL, translate: Bool) async throws -> String {
         guard try await SpeechAudio.hasSignal(audioURL) else { return "" }
-        return try await service.transcribe(audioURL: audioURL, translate: translate)
+        return try await service.transcribe(audioURL: audioURL, translate: translate, request: requestOptions).text
     }
     @MainActor func previewTranscribe(_ samples: [Float]) async -> String? {
-        await service.previewTranscribe(samples)
+        await service.previewTranscribe(samples, request: requestOptions)
     }
     @MainActor func unload() async { service.unload() }
 }

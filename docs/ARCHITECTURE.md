@@ -81,6 +81,8 @@ scripts/                     build, signing, release and maintenance scripts
 
 Model files are pinned. `Resources/model-manifest.json` records the upstream revision, byte count and SHA-256 of every file. The app verifies them before loading, and a mismatch triggers a repair download instead of loading the file. Never resolve model revisions dynamically in the shipping app.
 
+An optional launch agent hosts WhisperKit across app quits. The app and helper authenticate their XPC peers and compare a per-build stamp; audio files travel by file descriptor, and recognition remains local. The app prepares and verifies the model and pinned tokenizer before the helper loads them; the helper itself cannot download them. Idle helpers exit after 30 minutes or on memory pressure. If registration or communication fails, the manager falls back to the in-app engine. Turning the setting off unregisters the helper. The tokenizer revision and hashes are in `Resources/tokenizer-manifest.json`.
+
 ## Hotkeys
 
 One dictation key and one gesture classifier (`HotkeyGestureClassifier`):
@@ -113,7 +115,7 @@ A dictation is pasted only into the app that was frontmost when recording starte
 | History | `~/Library/Application Support/Sotto/history.sqlite` (SQLite with FTS5; Scratchpad notes live in the same file) |
 | Kept audio (opt-in) | `~/Library/Application Support/Sotto/Audio/` |
 | Optional speech models | `~/Library/Application Support/Sotto/SpeechModels/` |
-| Whisper model | `~/Documents/huggingface/models/argmaxinc/whisperkit-coreml/` |
+| Whisper model and tokenizer | `~/Library/Application Support/Sotto/Models/models/` |
 | Local cleanup model | `~/Library/Application Support/Sotto/LLM/` |
 | Coding-agent relay (opt-in) | `~/Library/Application Support/Sotto/AgentRelay/` (0700 folder, 0600 files) |
 | Temporary recordings | `$TMPDIR/recording_<timestamp>.wav`, deleted after each dictation |

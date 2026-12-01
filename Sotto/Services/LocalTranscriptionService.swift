@@ -50,7 +50,7 @@ final class LocalTranscriptionService {
         case failed(String)
     }
 
-    static let shared = LocalTranscriptionService()
+    static let shared = LocalTranscriptionService(downloadBase: ModelStorageMigration.downloadBase)
 
     private static let logger = Logger(subsystem: "com.divingsbysangam.sotto", category: "Transcription")
 
@@ -128,7 +128,21 @@ final class LocalTranscriptionService {
         }
     }
 
-    private init() {}
+    private let manifestURL: URL?
+    private let repoRoot: URL
+    private let downloadBase: URL?
+    private let tokenizerManifestURL: URL?
+    private let allowDownloads: Bool
+
+    init(manifestURL: URL? = Bundle.main.url(forResource: "model-manifest", withExtension: "json"),
+         tokenizerManifestURL: URL? = Bundle.main.url(forResource: "tokenizer-manifest", withExtension: "json"),
+         downloadBase: URL? = nil, allowDownloads: Bool = true) {
+        self.manifestURL = manifestURL
+        self.tokenizerManifestURL = tokenizerManifestURL
+        self.allowDownloads = allowDownloads
+        self.downloadBase = downloadBase
+        self.repoRoot = downloadBase?.appendingPathComponent("models").appendingPathComponent(Self.modelRepo) ?? Self.defaultRepoRoot
+    }
 
     /// Called with ModelWorkGate held, after all speech/preview work has completed.
     @MainActor
@@ -187,32 +201,7 @@ final class LocalTranscriptionService {
         defer { loadTask = nil }
 
         do {
-            phase = .loading
-            downloadProgress = 0
-
-            var folder = try await Self.validatedLocalModelFolder(variant: variant)
-            if folder == nil {
-                Self.logger.notice("\(variant, privacy: .public) not on disk (or incomplete); downloading")
-                phase = .downloading
-                try await downloadWithStallWatchdog(variant: variant)
-                folder = try await Self.validatedLocalModelFolder(variant: variant)
-            }
-            guard var modelFolder = folder else {
-                throw LocalTranscriptionError.downloadIncomplete
-            }
-
-            // N14: check the files against the pinned manifest. Corrupt files (same revision,
-            // wrong checksum) are deleted and downloaded once more.
-            if try await verifyModel(folder: modelFolder, variant: variant) == false {
-                phase = .downloading
-                try await downloadWithStallWatchdog(variant: variant)
-                guard let redownloaded = try await Self.validatedLocalModelFolder(variant: variant),
-                      try await verifyModel(folder: redownloaded, variant: variant) else {
-                    throw LocalTranscriptionError.modelLoadFailed("The downloaded model files don't match their checksums. Check your connection and click Retry.")
-                }
-                modelFolder = redownloaded
-            }
-
+            let (modelFolder, tokenizerFolder) = try await prepareFiles()
             phase = .loading
             Self.logger.notice("loading \(variant, privacy: .public) from \(modelFolder.path, privacy: .public)")
             let start = Date()
@@ -220,7 +209,7 @@ final class LocalTranscriptionService {
                 seconds: Self.modelLoadTimeoutSeconds,
                 operation: "WhisperKit model load"
             ) {
-                try await Self.makeWhisperKit(modelFolder: modelFolder)
+                return try await Self.makeWhisperKit(modelFolder: modelFolder, tokenizerFolder: tokenizerFolder, downloadBase: self.downloadBase)
             }
             Self.logger.notice("model loaded in \(Date().timeIntervalSince(start), format: .fixed(precision: 1), privacy: .public)s")
 
@@ -241,14 +230,57 @@ final class LocalTranscriptionService {
         }
     }
 
+    /// Prepare on-disk inputs without instantiating WhisperKit in the app process.
+    @MainActor
+    func prepareFiles() async throws -> (model: URL, tokenizer: URL) {
+        let variant = Self.model.rawValue
+        phase = .loading
+        downloadProgress = 0
+        var folder = try await Self.validatedLocalModelFolder(variant: variant, repoRoot: repoRoot, repair: allowDownloads)
+        if folder == nil {
+            Self.logger.notice("\(variant, privacy: .public) not on disk (or incomplete)")
+            phase = .downloading
+            try await downloadWithStallWatchdog(variant: variant)
+            folder = try await Self.validatedLocalModelFolder(variant: variant, repoRoot: repoRoot, repair: allowDownloads)
+        }
+        guard var modelFolder = folder else { throw LocalTranscriptionError.downloadIncomplete }
+        if try await verifyModel(folder: modelFolder, variant: variant) == false {
+            phase = .downloading
+            try await downloadWithStallWatchdog(variant: variant)
+            guard let redownloaded = try await Self.validatedLocalModelFolder(variant: variant, repoRoot: repoRoot, repair: allowDownloads),
+                  try await verifyModel(folder: redownloaded, variant: variant) else {
+                throw LocalTranscriptionError.modelLoadFailed("The downloaded model files don't match their checksums. Check your connection and click Retry.")
+            }
+            modelFolder = redownloaded
+        }
+        let tokenizerFolder = try await withTimeout(seconds: Self.modelLoadTimeoutSeconds, operation: "Tokenizer preparation") {
+            try await PinnedTokenizerStore.prepare(downloadBase: self.downloadBase, manifestURL: self.tokenizerManifestURL,
+                                                    allowDownload: self.allowDownloads)
+        }
+        return (modelFolder, tokenizerFolder)
+    }
+
     /// Downloads the model folder, aborting only when bytes stop arriving.
     @MainActor
     private func downloadWithStallWatchdog(variant: String) async throws {
+        guard allowDownloads else {
+            throw LocalTranscriptionError.modelUnavailable("The speech model is not available to the helper.")
+        }
+        guard let manifestURL,
+              let data = try? Data(contentsOf: manifestURL),
+              let manifest = try? JSONDecoder().decode(Manifest.self, from: data),
+              manifest.variant == variant,
+              manifest.revision.count == 40,
+              manifest.revision.allSatisfy({ "0123456789abcdef".contains($0) }) else {
+            throw LocalTranscriptionError.modelLoadFailed("The pinned model manifest is missing or invalid.")
+        }
         lastDownloadActivity = Date()
         downloadStalled = false
 
         let download = Task<URL, Error> {
-            try await WhisperKit.download(variant: variant, from: Self.modelRepo) { _ in
+            let hub = HubApiWrapper(downloadBase: self.downloadBase)
+            let repo = HubApiWrapper.Repo(id: Self.modelRepo, type: .models)
+            return try await hub.snapshot(from: repo, revision: manifest.revision, matching: ["\(variant)/*"]) { _ in
                 _ = Task { @MainActor in self.lastDownloadActivity = Date() }
             }
         }
@@ -256,7 +288,7 @@ final class LocalTranscriptionService {
         let watchdog = Task { @MainActor in
             var lastBytes: Int64 = -1
             while !Task.isCancelled {
-                let bytes = await Self.downloadedBytes(variant: variant)
+                let bytes = await Self.downloadedBytes(variant: variant, repoRoot: self.repoRoot)
                 if bytes > lastBytes {
                     lastBytes = bytes
                     self.lastDownloadActivity = Date()
@@ -285,24 +317,31 @@ final class LocalTranscriptionService {
         downloadProgress = 1
     }
 
-    private static func makeWhisperKit(modelFolder: URL) async throws -> WhisperKit {
+    private static func makeWhisperKit(modelFolder: URL, tokenizerFolder: URL, downloadBase: URL?) async throws -> WhisperKit {
         let config = WhisperKitConfig(
             model: model.rawValue,
             modelRepo: modelRepo,
             modelFolder: modelFolder.path,
             verbose: false,
             logLevel: .none,
-            prewarm: true,
-            load: true,
+            prewarm: false,
+            load: false,
             download: false
         )
-        return try await WhisperKit(config)
+        let tokenizer = try await AutoTokenizerWrapper.from(modelFolder: tokenizerFolder, hubApi: HubApiWrapper(downloadBase: downloadBase))
+        let kit = try await WhisperKit(config)
+        kit.tokenizer = try LocalWhisperTokenizer(tokenizer)
+        try await kit.prewarmModels()
+        try await kit.loadModels()
+        // The shipped model is multilingual; WhisperKit normally sets this while loading its own tokenizer.
+        kit.textDecoder.isModelMultilingual = true
+        return kit
     }
 
     // MARK: - On-disk model folder
 
     /// Same location WhisperKit/Hub use by default: `~/Documents/huggingface/models/<repo>`.
-    private static var repoRoot: URL {
+    private static var defaultRepoRoot: URL {
         let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
             ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Documents")
         return documents
@@ -313,7 +352,7 @@ final class LocalTranscriptionService {
 
     /// Hub download metadata; a file whose `.metadata` matches the remote commit is treated
     /// as cached without a size check, so corrupt files must lose their metadata too.
-    private static var metadataRoot: URL {
+    private static func metadataRoot(repoRoot: URL) -> URL {
         repoRoot.appendingPathComponent(".cache/huggingface/download")
     }
 
@@ -337,20 +376,21 @@ final class LocalTranscriptionService {
 
     /// Deletes corrupt/partial files (and their Hub metadata), then returns the model folder
     /// if it is complete, or nil if it still needs downloading. Runs off the main actor.
-    private static func validatedLocalModelFolder(variant: String) async throws -> URL? {
-        validateLocalModelFolder(variant: variant)
+    private static func validatedLocalModelFolder(variant: String, repoRoot: URL, repair: Bool) async throws -> URL? {
+        validateLocalModelFolder(variant: variant, repoRoot: repoRoot, repair: repair)
     }
 
-    private static func validateLocalModelFolder(variant: String) -> URL? {
+    private static func validateLocalModelFolder(variant: String, repoRoot: URL, repair: Bool) -> URL? {
         let fm = FileManager.default
         let folder = repoRoot.appendingPathComponent(variant)
+        let metadataRoot = metadataRoot(repoRoot: repoRoot)
 
         // Repo-level config.json is written by WhisperKit's device-support lookup; a 0-byte
         // copy breaks that lookup, so remove it (it is re-fetched on demand).
         removeIfCorrupt(
             repoRoot.appendingPathComponent("config.json"),
             metadata: metadataRoot.appendingPathComponent("config.json.metadata"),
-            minBytes: 1
+            minBytes: 1, repair: repair
         )
 
         guard fm.fileExists(atPath: folder.path) else { return nil }
@@ -359,15 +399,15 @@ final class LocalTranscriptionService {
             for case let file as URL in enumerator {
                 guard (try? file.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true else { continue }
                 let relative = String(file.path.dropFirst(folder.path.count + 1))
-                removeIfCorrupt(file, metadata: metadataURL(variant: variant, relativePath: relative), minBytes: 1)
+                removeIfCorrupt(file, metadata: metadataURL(repoRoot: repoRoot, variant: variant, relativePath: relative), minBytes: 1, repair: repair)
             }
         }
 
         var complete = true
         for required in requiredFiles {
             let file = folder.appendingPathComponent(required.path)
-            let metadata = metadataURL(variant: variant, relativePath: required.path)
-            if removeIfCorrupt(file, metadata: metadata, minBytes: required.minBytes) || !fm.fileExists(atPath: file.path) {
+            let metadata = metadataURL(repoRoot: repoRoot, variant: variant, relativePath: required.path)
+            if removeIfCorrupt(file, metadata: metadata, minBytes: required.minBytes, repair: repair) || !fm.fileExists(atPath: file.path) {
                 complete = false
             }
         }
@@ -378,14 +418,15 @@ final class LocalTranscriptionService {
         return complete ? folder : nil
     }
 
-    private static func metadataURL(variant: String, relativePath: String) -> URL {
-        metadataRoot.appendingPathComponent(variant).appendingPathComponent(relativePath + ".metadata")
+    private static func metadataURL(repoRoot: URL, variant: String, relativePath: String) -> URL {
+        metadataRoot(repoRoot: repoRoot).appendingPathComponent(variant).appendingPathComponent(relativePath + ".metadata")
     }
 
     /// Returns true if `file` existed and was removed for being smaller than `minBytes`.
     @discardableResult
-    private static func removeIfCorrupt(_ file: URL, metadata: URL, minBytes: Int64) -> Bool {
+    private static func removeIfCorrupt(_ file: URL, metadata: URL, minBytes: Int64, repair: Bool) -> Bool {
         guard let size = fileSize(file), size < minBytes else { return false }
+        guard repair else { return true }
         Self.logger.notice("removing corrupt file (\(size, privacy: .public) bytes): \(file.path, privacy: .public)")
         try? FileManager.default.removeItem(at: file)
         try? FileManager.default.removeItem(at: metadata)
@@ -399,13 +440,13 @@ final class LocalTranscriptionService {
     }
 
     /// Bytes of the model already on disk, including in-progress `.incomplete` files.
-    private static func downloadedBytes(variant: String) async -> Int64 {
-        downloadedBytesOnDisk(variant: variant)
+    private static func downloadedBytes(variant: String, repoRoot: URL) async -> Int64 {
+        downloadedBytesOnDisk(variant: variant, repoRoot: repoRoot)
     }
 
-    private static func downloadedBytesOnDisk(variant: String) -> Int64 {
+    private static func downloadedBytesOnDisk(variant: String, repoRoot: URL) -> Int64 {
         let finished = totalFileBytes(in: repoRoot.appendingPathComponent(variant)) { _ in true }
-        let inProgress = totalFileBytes(in: metadataRoot.appendingPathComponent(variant)) {
+        let inProgress = totalFileBytes(in: metadataRoot(repoRoot: repoRoot).appendingPathComponent(variant)) {
             $0.pathExtension == "incomplete"
         }
         return finished + inProgress
@@ -426,7 +467,7 @@ final class LocalTranscriptionService {
     // MARK: - Transcription
 
     @MainActor
-    func transcribe(audioURL: URL, translate: Bool = false) async throws -> String {
+    func transcribe(audioURL: URL, translate: Bool = false, request: SpeechRequestOptions) async throws -> SpeechTranscriptionResult {
         if case .failed(let message) = phase {
             throw LocalTranscriptionError.modelUnavailable(message)
         }
@@ -440,13 +481,11 @@ final class LocalTranscriptionService {
         defer { isTranscribing = false }
 
         // Translating from English-only makes no sense: let Whisper detect the spoken language.
-        var language = await Self.resolveLanguage(kit: kit, path: audioURL.path)
-        if translate, language == "en", AppSettings.shared.languageMode == .english {
-            language = nil
-        }
+        let resolved = await Self.resolveLanguage(kit: kit, path: audioURL.path, request: request)
+        let language = request.languageForTranslation(resolved, translate: translate)
         let task: DecodingTask = translate ? .translate : .transcribe
 
-        let vocabulary = AppSettings.shared.vocabularyList
+        let vocabulary = request.vocabulary
         let prompt = Self.vocabularyPrompt(vocabulary)
         let promptTokens = vocabularyPromptDisabled ? nil : prompt.flatMap { Self.promptTokens(for: $0, kit: kit) }
         let path = audioURL.path
@@ -470,7 +509,7 @@ final class LocalTranscriptionService {
                 task: task,
                 attempt: attempt
             )
-            guard text.isEmpty, promptTokens != nil else { return text }
+            guard text.isEmpty, promptTokens != nil else { return SpeechTranscriptionResult(text: text, language: lastLanguage) }
 
             // A word-list prompt can make Whisper return nothing or echo the list back on real
             // speech. Vocabulary spellings are still applied afterwards by TranscriptionEngineManager.
@@ -480,9 +519,9 @@ final class LocalTranscriptionService {
                 vocabularyPromptDisabled = true
                 Self.logger.notice("vocabulary hint disabled until relaunch: it emptied a transcript that has speech")
             }
-            return retried
+            return SpeechTranscriptionResult(text: retried, language: lastLanguage)
         } catch {
-            Self.logger.error("transcription error: \(error.localizedDescription, privacy: .public)")
+            Self.logger.error("transcription failed")
             throw LocalTranscriptionError.transcriptionFailed(Self.describe(error))
         }
     }
@@ -557,15 +596,14 @@ final class LocalTranscriptionService {
     /// English → "en". Auto → nil (Whisper detects per stretch, so mixed speech works). Chosen
     /// languages → the one Whisper rates likeliest for this audio (a single choice is used as is).
     @MainActor
-    private static func resolveLanguage(kit: WhisperKit, path: String) async -> String? {
-        let settings = AppSettings.shared
-        switch settings.languageMode {
+    private static func resolveLanguage(kit: WhisperKit, path: String, request: SpeechRequestOptions) async -> String? {
+        switch request.languageMode {
         case .english:
             return "en"
         case .auto:
             return nil
         case .chosen:
-            let codes = settings.dictationLanguages
+            let codes = request.languages
             guard codes.count > 1 else { return codes.first ?? "en" }
             guard let detected = try? await kit.detectLanguage(audioPath: path) else { return codes[0] }
             let probs = Dictionary(detected.langProbs.map { ($0.key.trimmingCharacters(in: CharacterSet(charactersIn: "<|>")), $0.value) },
@@ -588,16 +626,11 @@ final class LocalTranscriptionService {
     /// the calling task to stop it: WhisperKit returns within ~0.15 s, so the real
     /// transcription (queued behind it) starts almost at once.
     @MainActor
-    func previewTranscribe(_ samples: [Float]) async -> String? {
+    func previewTranscribe(_ samples: [Float], request: SpeechRequestOptions) async -> String? {
         guard let kit = whisperKit, !transcriptionBusy, samples.count >= 16_000 else { return nil }
         transcriptionBusy = true
         defer { releaseTranscription() }
-        let settings = AppSettings.shared
-        let language: String? = switch settings.languageMode {
-        case .english: "en"
-        case .chosen: settings.dictationLanguages.count == 1 ? settings.dictationLanguages.first : nil
-        case .auto: nil
-        }
+        let language = request.previewLanguage
         let options = DecodingOptions(
             verbose: false,
             task: .transcribe,
@@ -664,7 +697,7 @@ final class LocalTranscriptionService {
     /// deleted, with their Hub metadata, so they download again).
     @MainActor
     private func verifyModel(folder: URL, variant: String) async throws -> Bool {
-        guard let url = Bundle.main.url(forResource: "model-manifest", withExtension: "json"),
+        guard let url = manifestURL,
               let data = try? Data(contentsOf: url),
               let manifest = try? JSONDecoder().decode(Manifest.self, from: data),
               manifest.variant == variant else {
@@ -672,8 +705,9 @@ final class LocalTranscriptionService {
             return true
         }
         verification = .checking
+        let repoRoot = self.repoRoot
         let result = await Task.detached(priority: .userInitiated) {
-            Self.check(folder: folder, variant: variant, manifest: manifest)
+            Self.check(folder: folder, variant: variant, manifest: manifest, repoRoot: repoRoot)
         }.value
         switch result {
         case .verified:
@@ -686,9 +720,13 @@ final class LocalTranscriptionService {
             return true
         case .corrupt(let paths):
             Self.logger.error("model files failed checksum: \(paths.joined(separator: ", "), privacy: .public)")
+            guard allowDownloads else {
+                verification = .failed("The local model failed verification.")
+                return false
+            }
             for path in paths {
                 try? FileManager.default.removeItem(at: folder.appendingPathComponent(path))
-                try? FileManager.default.removeItem(at: Self.metadataURL(variant: variant, relativePath: path))
+                try? FileManager.default.removeItem(at: Self.metadataURL(repoRoot: repoRoot, variant: variant, relativePath: path))
             }
             verification = .failed("\(paths.count) model file(s) were corrupt and are being downloaded again")
             return false
@@ -701,10 +739,10 @@ final class LocalTranscriptionService {
         case corrupt([String])
     }
 
-    private static func check(folder: URL, variant: String, manifest: Manifest) -> CheckResult {
+    private static func check(folder: URL, variant: String, manifest: Manifest, repoRoot: URL) -> CheckResult {
         let fm = FileManager.default
         // The Hub records the commit each file came from on the first line of its metadata.
-        let revision = (try? String(contentsOf: metadataURL(variant: variant, relativePath: "config.json"), encoding: .utf8))?
+        let revision = (try? String(contentsOf: metadataURL(repoRoot: repoRoot, variant: variant, relativePath: "config.json"), encoding: .utf8))?
             .split(separator: "\n").first.map(String.init)
         if let revision, revision != manifest.revision {
             return .otherRevision(revision)
