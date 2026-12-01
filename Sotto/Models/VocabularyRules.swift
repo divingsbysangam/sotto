@@ -1,5 +1,11 @@
 import Foundation
 
+/// Vocabulary → Words: a name or term used as a spelling hint for recognition.
+struct VocabWord: Codable, Identifiable, Hashable {
+    var id = UUID()
+    var text: String
+}
+
 /// Vocabulary → Replacements: a spoken word or phrase always written a set way ("sotto" → "Sotto").
 struct TextReplacement: Codable, Identifiable, Hashable {
     var id = UUID()

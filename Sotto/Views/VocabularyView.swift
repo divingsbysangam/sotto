@@ -24,12 +24,12 @@ struct VocabularyTab: View {
     }
 
     @State private var section: Section = .words
-    @State private var customVocabulary: String = ""
+    @State private var words: [VocabWord] = []
     @State private var newWord: String = ""
     @State private var confirmsClearAll = false
 
     private var vocabularyList: [String] {
-        VocabularyInput.additions(from: customVocabulary, existing: [])
+        words.map(\.text)
     }
 
     var body: some View {
@@ -66,7 +66,7 @@ struct VocabularyTab: View {
         .background(SottoDesign.charcoal)
         .confirmationDialog("Remove all vocabulary words?", isPresented: $confirmsClearAll) {
             Button("Remove All Words", role: .destructive) {
-                customVocabulary = ""
+                settings.vocabularyWords = []
                 saveSettings()
             }
         } message: {
@@ -75,8 +75,8 @@ struct VocabularyTab: View {
         .onAppear { loadSettings() }
         // Words can also arrive from Services › Add to Sotto Vocabulary while this is open.
         .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)) { _ in
-            if settings.customVocabulary != customVocabulary {
-                customVocabulary = settings.customVocabulary
+            if settings.vocabularyWords != words {
+                loadSettings()
             }
         }
     }
@@ -111,19 +111,19 @@ struct VocabularyTab: View {
                 .sottoSurface()
         } else {
             FlowLayout(spacing: SottoDesign.spacing / 2) {
-                ForEach(vocabularyList, id: \.self) { word in
+                ForEach(words) { word in
                     HStack(spacing: SottoDesign.spacing / 4) {
-                        Text(word).font(.caption)
+                        Text(word.text).font(.caption)
                         Button {
-                            removeWord(word)
+                            removeWord(id: word.id)
                         } label: {
                             Image(systemName: "xmark")
                                 .font(.caption2)
                                 .foregroundStyle(.secondary)
                         }
                         .buttonStyle(.plain)
-                        .help("Remove \(word)")
-                        .accessibilityLabel("Remove \(word)")
+                        .help("Remove \(word.text)")
+                        .accessibilityLabel("Remove \(word.text)")
                     }
                     .padding(.horizontal, SottoDesign.spacing / 2)
                     .padding(.vertical, SottoDesign.spacing / 3)
@@ -150,26 +150,24 @@ struct VocabularyTab: View {
     }
 
     private func loadSettings() {
-        customVocabulary = settings.customVocabulary
+        words = settings.vocabularyWords
     }
 
     private func saveSettings() {
-        settings.customVocabulary = customVocabulary
+        loadSettings()
         onSave?()
     }
 
     private func addWord() {
         let additions = VocabularyInput.additions(from: newWord, existing: vocabularyList)
         guard !additions.isEmpty else { return }
-        customVocabulary = (vocabularyList + additions).joined(separator: ", ")
+        settings.addToVocabulary(additions)
         newWord = ""
         saveSettings()
     }
 
-    private func removeWord(_ word: String) {
-        var list = vocabularyList
-        list.removeAll { $0 == word }
-        customVocabulary = list.joined(separator: ", ")
+    private func removeWord(id: UUID) {
+        settings.removeVocabularyWord(id: id)
         saveSettings()
     }
 }
