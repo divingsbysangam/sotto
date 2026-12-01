@@ -47,7 +47,7 @@ struct DictationPresentation {
         output: DictationOutput?
     ) -> Self {
         if recording == .recording {
-            return .init(primary: .init(status: .init(title: "Listening", detail: "Release your shortcut to finish. Press Escape to cancel.", symbol: "mic.fill", tone: .recording)))
+            return .init(primary: .init(status: .init(title: "Listening", detail: "Speak naturally. Use your shortcut to finish. Press Escape to cancel.", symbol: "mic.fill", tone: .recording)))
         }
         if recording == .processing {
             return .init(primary: .init(status: .init(title: "Preparing your transcript", detail: processingStatus.isEmpty ? "Transcribing on this Mac…" : processingStatus, symbol: "waveform.circle.fill")))
@@ -60,7 +60,7 @@ struct DictationPresentation {
             let modelDetail = fallbackNotice ?? "\(engineName) · On this Mac"
             switch enginePhase {
             case .ready:
-                ready = .init(status: .init(title: "Ready to dictate", detail: accessibilityAllowed ? modelDetail : modelDetail + " · Clipboard output is available. Allow Accessibility for automatic paste.", symbol: "checkmark.circle.fill", tone: .ready, actionTitle: accessibilityAllowed ? nil : "Review Permissions"), route: accessibilityAllowed ? nil : .settings(.system))
+                ready = .init(status: .init(title: "Ready to dictate", detail: accessibilityAllowed ? modelDetail : modelDetail + " · Clipboard output is available. Allow Accessibility for automatic paste.", symbol: "checkmark.circle.fill", tone: .ready, actionTitle: accessibilityAllowed ? nil : "Review Permissions", usesSoftWaveMark: true), route: accessibilityAllowed ? nil : .settings(.system))
             case .notInstalled:
                 ready = .init(status: .init(title: "Speech model not installed", detail: modelDetail + " · Download the model in speech settings.", symbol: "arrow.down.circle.fill", tone: .attention, actionTitle: "Open Speech Settings"), route: .settings(.transcription))
             case .idle:

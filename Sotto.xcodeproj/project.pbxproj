@@ -87,6 +87,7 @@
 		9A9B870251089509B6B16C68 /* TranscriptionResult.swift in Sources */ = {isa = PBXBuildFile; fileRef = A4D7297B484D4BC02715A4EE /* TranscriptionResult.swift */; };
 		9C8D0758FA05032D36819C2B /* ModeTransferViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 10384247C87119ED74BD8AF0 /* ModeTransferViews.swift */; };
 		9D9C470E6BC2948B1A628C56 /* CodeSigningRequirementTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 34702E9C60D1F3DD7898E66B /* CodeSigningRequirementTests.swift */; };
+		A0060519690B6FE4EAD08115 /* SoftWaveStatusView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 330E33331E208FDB5D9274CA /* SoftWaveStatusView.swift */; };
 		A10B567A33B4CA245EC940C9 /* DictationPresentationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D9B77D2A8B7B615258641B60 /* DictationPresentationTests.swift */; };
 		A31639F914E8B2FB74F64BB7 /* MenuBarView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A14EA05532D5F071D2DB589D /* MenuBarView.swift */; };
 		A54BFD4BD6591B2EEF78B809 /* LocalTranscriptionService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 67410DB099CBC4B14E29C9C4 /* LocalTranscriptionService.swift */; };
@@ -210,6 +211,7 @@
 		2BC9A1F14CAD6597C74E5789 /* HotkeyManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HotkeyManager.swift; sourceTree = "<group>"; };
 		2DC8DFF41BF7352E6BADD899 /* CursorIndicatorWindow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CursorIndicatorWindow.swift; sourceTree = "<group>"; };
 		326E802D047A3C5B51A02EDA /* AgentRelayService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentRelayService.swift; sourceTree = "<group>"; };
+		330E33331E208FDB5D9274CA /* SoftWaveStatusView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SoftWaveStatusView.swift; sourceTree = "<group>"; };
 		331B9D16ECC701E34B185210 /* NotchCapsuleWindow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotchCapsuleWindow.swift; sourceTree = "<group>"; };
 		3412B6D10308C4DD8118503A /* SpeechHelperProtocol.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeechHelperProtocol.swift; sourceTree = "<group>"; };
 		343DC1A7C9B869E1AD3171B7 /* SpeechHelperRegistration.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeechHelperRegistration.swift; sourceTree = "<group>"; };
@@ -454,6 +456,7 @@
 				05745A38B0B0ED16B51F548C /* GlassStyles.swift */,
 				367D072352CC6408E62819C2 /* LiveDictationStatusView.swift */,
 				A0F778F2B9ABDD0B6869C5E8 /* NativeDesign.swift */,
+				330E33331E208FDB5D9274CA /* SoftWaveStatusView.swift */,
 				1257AE41C4FEE8780B4517D8 /* SottoWindowChrome.swift */,
 			);
 			path = Components;
@@ -828,6 +831,7 @@
 				16C6B85F46E805334CCC5DC5 /* ScreenCaptureService.swift in Sources */,
 				011D1CBD6529B732211CBAAA /* SettingsView.swift in Sources */,
 				B08BCE25487D80DA911D07B2 /* ShortcutRecorderView.swift in Sources */,
+				A0060519690B6FE4EAD08115 /* SoftWaveStatusView.swift in Sources */,
 				814A321F8CABF94168522D57 /* SottoApp.swift in Sources */,
 				98F66B0D356F6E7E9BC617F0 /* SottoIntents.swift in Sources */,
 				B3EAEFC3F34036ED9C0F7D03 /* SottoNavigation.swift in Sources */,

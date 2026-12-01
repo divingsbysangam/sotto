@@ -9,11 +9,14 @@ struct LiveDictationStatusView: View {
     var announcesChanges = false
     var compact = false
     var dashboard = false
+    /// Allows service-free previews of readiness and failures.
+    var previewPresentation: DictationPresentation? = nil
     private let manager = TranscriptionEngineManager.shared
     @State private var microphoneAllowed = AVCaptureDevice.authorizationStatus(for: .audio) == .authorized
     @State private var accessibilityAllowed = AXIsProcessTrusted()
 
     private var presentation: DictationPresentation {
+        if let previewPresentation { return previewPresentation }
         let effective = manager.engine(for: manager.effectiveID)
         return .make(recording: appState.recordingState,
                      processingStatus: appState.processingStatus,
@@ -45,18 +48,20 @@ struct LiveDictationStatusView: View {
                 VStack(alignment: .leading, spacing: 12) {
                     SottoStatusView(status: state.primary.status, onAction: state.primary.route.map { route in
                         { onNavigate(route) }
-                    })
+                    }, style: compact ? .softWaveCompact : .softWaveCard)
                     if let readiness = state.readiness,
                        !compact || readiness.status.actionTitle != nil {
-                        Divider()
+                        if compact { Divider() }
                         SottoStatusView(status: readiness.status, onAction: readiness.route.map { route in
                             { onNavigate(route) }
-                        })
+                        }, style: compact ? .softWaveCompact : .softWaveCard)
                     }
                 }
             }
         }
         .task {
+            guard previewPresentation == nil,
+                  ProcessInfo.processInfo.environment["SOTTO_TESTING"] != "1" else { return }
             // Permission changes made in System Settings aren't Observable. This reads only;
             // it never requests Microphone, Accessibility or Screen Recording permission.
             while !Task.isCancelled {
