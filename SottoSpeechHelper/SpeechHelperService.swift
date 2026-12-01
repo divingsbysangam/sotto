@@ -7,7 +7,7 @@ final class SpeechHelperHost {
     private let build: String
     private let service: LocalTranscriptionService
     private var lifetime = HelperIdleController()
-    private var idleTimer: DispatchWorkItem?
+    private var idleTimer: DispatchSourceTimer?
     private var pressureSource: DispatchSourceMemoryPressure?
     private var connections: [UUID: NSXPCConnection] = [:]
     private var tasks: [String: Task<Void, Never>] = [:]
@@ -140,20 +140,22 @@ final class SpeechHelperHost {
 
     private func armIdleTimer() {
         idleTimer?.cancel()
-        let item = DispatchWorkItem { [weak self] in
+        let timer = DispatchSource.makeTimerSource(flags: .strict, queue: .main)
+        timer.setEventHandler { [weak self] in
             Task { @MainActor in
                 guard let self, self.lifetime.armed, self.lifetime.connections == 0, self.lifetime.requests == 0 else { return }
                 Self.logger.notice("exiting after idle timeout")
                 self.stop()
             }
         }
-        idleTimer = item
+        idleTimer = timer
         #if DEBUG
         let duration = ProcessInfo.processInfo.environment["SOTTO_HELPER_SHORT_IDLE"] == "1" ? 60.0 : 1800.0
         #else
         let duration = 1800.0
         #endif
-        DispatchQueue.main.asyncAfter(deadline: .now() + duration, execute: item)
+        timer.schedule(deadline: .now() + duration, leeway: .seconds(1))
+        timer.resume()
     }
 
     nonisolated static func encode(_ response: SpeechHelperResponse) -> Data {
