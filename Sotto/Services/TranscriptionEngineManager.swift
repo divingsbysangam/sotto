@@ -35,7 +35,10 @@ final class TranscriptionEngineManager {
     var fallbackNotice: String? { nil }
     var livePreviewAvailable: Bool { engine.capabilities.livePreview }
 
-    func engine(for id: SpeechEngineID) -> any TranscriptionEngine { engines[id]! }
+    func engine(for id: SpeechEngineID) -> any TranscriptionEngine {
+        if id == activeID, let activeWhisperEngine { return activeWhisperEngine }
+        return engines[id]!
+    }
 
     /// Best-effort user-facing phase while processing a dictation.
     var statusMessage: String {

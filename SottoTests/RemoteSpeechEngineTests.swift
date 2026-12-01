@@ -77,6 +77,7 @@ final class RemoteSpeechEngineTests: XCTestCase {
         await manager.prepare()
         XCTAssertEqual(local.phase, .idle)
         XCTAssertTrue(manager.engine.isReady)
+        XCTAssertTrue(manager.engine(for: .whisper).isReady)
     }
 }
 
