@@ -5,7 +5,7 @@ Sotto turns your voice into text on your Mac. It has no accounts, no analytics a
 ## What stays on your Mac
 
 - **Audio** is recorded to a temporary file and deleted after each dictation. If you cancel a recording of 20 seconds or more, it is held for 10 seconds so you can undo the cancel, then deleted. You can opt in to keeping recordings for a day, a week or forever (Settings → General → History & Audio). They are off by default.
-- **Transcripts** are saved to a local history so you can search, copy and re-run them. You choose how long they are kept (1 day, 1 week, 1 month or forever). Deleting a transcript also deletes its kept audio.
+- **Transcripts** are saved to a local history so you can search, copy and re-run them. You choose how long they are kept (1 day, 1 week, 1 month or forever). Deleting a transcript also deletes its kept audio. When you export transcripts, you control the saved file and Sotto’s retention setting applies only to the in-app history.
 - **Vocabulary, replacements, snippets, App Modes and Scratchpad notes** are stored locally.
 - **Speech recognition** runs on-device with Whisper.
 - **Text cleanup** runs on-device: Apple Foundation Models (on macOS 26 or later with Apple Intelligence), an optional local model you download, or a built-in rule-based cleaner. Nothing is sent to a hosted AI service.
