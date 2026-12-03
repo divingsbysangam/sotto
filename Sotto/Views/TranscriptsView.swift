@@ -1,4 +1,6 @@
+import AppKit
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct HistoryTab: View {
     var appState: AppState
@@ -7,6 +9,8 @@ struct HistoryTab: View {
     @State var selectedID: UUID?
     @State private var detailEntry: TranscriptionEntry?
     @State private var confirmsClearAll = false
+    @State private var isExporting = false
+    @State private var showsExportError = false
 
     private var filteredEntries: [TranscriptionEntry] { historyManager.search(searchText) }
     private var selectedEntry: TranscriptionEntry? { historyManager.entries.first { $0.id == selectedID } }
@@ -19,7 +23,13 @@ struct HistoryTab: View {
         VStack(alignment: .leading, spacing: SottoDesign.spacing / 2) {
             SottoPageHeader(title: "Transcripts",
                             subtitle: "\(historyManager.entries.count) transcripts · stored on this Mac") {
-                EmptyView()
+                Menu(searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Export All" : "Export Results") {
+                    Button("Plain Text…") { export(entries, as: .plainText) }
+                    Button("Markdown…") { export(entries, as: .markdown) }
+                    Button("JSON…") { export(entries, as: .json) }
+                }
+                .fixedSize()
+                .disabled(isExporting || !entries.contains { TranscriptExportService.Record($0) != nil })
             }
 
             HStack(spacing: SottoDesign.spacing / 2) {
@@ -57,6 +67,11 @@ struct HistoryTab: View {
         .sheet(item: $detailEntry) { entry in
             TranscriptDetailView(entryID: entry.id, historyManager: historyManager, appState: appState)
         }
+        .alert("Export Failed", isPresented: $showsExportError) {
+            Button("OK") {}
+        } message: {
+            Text("Choose a writable destination and try exporting again.")
+        }
         .confirmationDialog("Delete all transcripts?", isPresented: $confirmsClearAll) {
             Button("Delete All Transcripts", role: .destructive) { historyManager.clearHistory() }
         } message: {
@@ -66,6 +81,31 @@ struct HistoryTab: View {
             if selectedEntry == nil { selectedID = nil }
         }
         .onChange(of: searchText) { selectedID = nil }
+    }
+
+    @MainActor private func export(_ entries: [TranscriptionEntry], as format: TranscriptExportService.Format) {
+        let records = entries.compactMap(TranscriptExportService.Record.init)
+        guard !records.isEmpty, !isExporting else { return }
+        let panel = NSSavePanel()
+        switch format {
+        case .plainText: panel.allowedContentTypes = [.plainText]
+        case .markdown: panel.allowedContentTypes = [UTType(filenameExtension: "md") ?? UTType(importedAs: "net.daringfireball.markdown")]
+        case .json: panel.allowedContentTypes = [.json]
+        }
+        panel.nameFieldStringValue = "Sotto Transcripts.\(format.rawValue)"
+        panel.message = records.count == 1 ? "Save 1 transcript." : "Save \(records.count) transcripts."
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        isExporting = true
+        Task {
+            defer { isExporting = false }
+            do {
+                try await Task.detached(priority: .userInitiated) {
+                    try TranscriptExportService.write(records, as: format, to: url)
+                }.value
+            } catch {
+                showsExportError = true
+            }
+        }
     }
 
     @ViewBuilder private func transcriptList(_ entries: [TranscriptionEntry]) -> some View {
