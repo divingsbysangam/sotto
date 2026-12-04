@@ -141,7 +141,7 @@ final class AppSettings {
         set { defaults.set(newValue.rawValue, forKey: "audioRetention") }
     }
 
-    /// "Keep transcripts for" (history is also capped at the newest 500).
+    /// "Keep transcripts for". Age-based only; history has no entry-count cap.
     var transcriptRetention: RetentionPeriod {
         get { defaults.string(forKey: "transcriptRetention").flatMap(RetentionPeriod.init) ?? .forever }
         set { defaults.set(newValue.rawValue, forKey: "transcriptRetention") }
