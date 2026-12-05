@@ -429,13 +429,13 @@ struct UsageStatistics {
 }
 
 struct AppUsage: Identifiable {
-    let id = UUID()
+    var id: String { appName }
     let appName: String
     let wordCount: Int
 }
 
 struct DailyActivity: Identifiable {
-    let id = UUID()
+    var id: Date { date }
     let date: Date
     let wordCount: Int
     let transcriptCount: Int
