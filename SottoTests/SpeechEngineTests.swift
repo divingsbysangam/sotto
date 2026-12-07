@@ -63,13 +63,15 @@ final class SpeechEngineTests: XCTestCase {
 
     @MainActor func testVocabularyRunsBeforeSingleReplacementPass() async throws {
         let settings = isolatedSettings()
-        settings.addToVocabulary(["Sotto"])
+        settings.addToVocabulary(["Sotto", "WhisperKit"])
         settings.replacements = [TextReplacement(spoken: "Sotto", written: "Ready"), TextReplacement(spoken: "Ready", written: "Twice")]
         let engine = FakeSpeechEngine()
-        engine.output = "soto is ready"
+        engine.output = "soto is ready for WhsiperKit"
         let manager = TranscriptionEngineManager(settings: settings, engines: [.whisper: engine])
         let text = try await manager.transcribe(audioURL: URL(fileURLWithPath: "/unused"))
-        XCTAssertEqual(text, "Ready is Twice")
+        XCTAssertEqual(text, "Ready is Twice for WhisperKit")
+        let raw = try await manager.transcribe(audioURL: URL(fileURLWithPath: "/unused"), applyRules: false)
+        XCTAssertEqual(raw, engine.output)
     }
 
     @MainActor func testWhisperDoesNotInventSpeechOnDigitalSilence() async throws {

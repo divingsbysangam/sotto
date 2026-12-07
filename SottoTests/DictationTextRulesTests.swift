@@ -4,6 +4,41 @@ import XCTest
 /// `DictationTextRules` is pure string logic, so these tests need no settings, files or models.
 final class DictationTextRulesTests: XCTestCase {
 
+    // MARK: - Vocabulary
+
+    func testVocabularyCorrectsOneSwapAnywhereInTheSavedList() {
+        let vocabulary = (0..<200).map { "Term\($0)" } + ["WhisperKit"]
+        XCTAssertEqual(
+            DictationTextRules.applyVocabularyCorrections("🎙 WhsiperKit, then WHISPERKTI!", vocabulary: vocabulary),
+            "🎙 WhisperKit, then WhisperKit!"
+        )
+    }
+
+    func testVocabularyLeavesShortWordsLargerEditsAndEmbeddedMatchesAlone() {
+        let text = "form the packaeg for WhsiperKti, WhisperCat and WhsiperKit_2"
+        XCTAssertEqual(DictationTextRules.applyVocabularyCorrections(text, vocabulary: ["From", "Package", "WhisperKit"]), text)
+    }
+
+    func testAmbiguousVocabularyVariantsStayAsDictatedAndExactWordsWin() {
+        let candidates = ["WhisperKit", "WhsiperKti"]
+        for words in [candidates, Array(candidates.reversed())] {
+            XCTAssertEqual(DictationTextRules.applyVocabularyCorrections("WHSIPERKIT", vocabulary: words), "WHSIPERKIT")
+            XCTAssertEqual(
+                DictationTextRules.applyVocabularyCorrections("WHSIPERKIT", vocabulary: words + ["WhsiperKit"]),
+                "WhsiperKit"
+            )
+        }
+        XCTAssertEqual(DictationTextRules.applyVocabularyCorrections("soto", vocabulary: ["Sotto", "Soto"]), "Soto")
+    }
+
+    func testVocabularyPreservesPhrasesAndDoubleLetterCorrections() {
+        let words = ["WhisperKit", "WhsiperKit Guide", "Sotto Voce", "CaféKit", "Core.ML"]
+        XCTAssertEqual(
+            DictationTextRules.applyVocabularyCorrections("whsiperkit guide: soto voce, cafékit, core.ml.", vocabulary: words),
+            "WhsiperKit Guide: Sotto Voce, CaféKit, Core.ML."
+        )
+    }
+
     // MARK: - Replacements
 
     private func replacement(_ spoken: String, _ written: String) -> TextReplacement {

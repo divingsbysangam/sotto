@@ -199,66 +199,7 @@ final class TranscriptionEngineManager {
     }
 
     func corrected(_ input: String) -> String {
-        var text = input
-
-        let vocabulary = settings.vocabularyList
-        if !vocabulary.isEmpty {
-            text = applyVocabularyCorrections(text, vocabulary: vocabulary)
-        }
-
+        let text = DictationTextRules.applyVocabularyCorrections(input, vocabulary: settings.vocabularyList)
         return DictationTextRules.applyReplacements(text, settings.replacements)
-    }
-
-    // MARK: - Vocabulary Corrections (shared)
-
-    private func applyVocabularyCorrections(_ text: String, vocabulary: [String]) -> String {
-        var correctedText = text
-
-        for word in vocabulary {
-            let pattern = "\\b\(NSRegularExpression.escapedPattern(for: word))\\b"
-            if let regex = try? NSRegularExpression(pattern: pattern, options: .caseInsensitive) {
-                let range = NSRange(correctedText.startIndex..., in: correctedText)
-                correctedText = regex.stringByReplacingMatches(
-                    in: correctedText,
-                    options: [],
-                    range: range,
-                    withTemplate: NSRegularExpression.escapedTemplate(for: word)
-                )
-            }
-
-            let variations = generatePhoneticVariations(for: word)
-            for variation in variations {
-                let varPattern = "\\b\(NSRegularExpression.escapedPattern(for: variation))\\b"
-                if let regex = try? NSRegularExpression(pattern: varPattern, options: .caseInsensitive) {
-                    let range = NSRange(correctedText.startIndex..., in: correctedText)
-                    correctedText = regex.stringByReplacingMatches(
-                        in: correctedText,
-                        options: [],
-                        range: range,
-                        withTemplate: NSRegularExpression.escapedTemplate(for: word)
-                    )
-                }
-            }
-        }
-
-        return correctedText
-    }
-
-    private func generatePhoneticVariations(for word: String) -> [String] {
-        var variations: [String] = []
-        let lowercased = word.lowercased()
-
-        var i = lowercased.startIndex
-        while i < lowercased.endIndex {
-            let nextIndex = lowercased.index(after: i)
-            if nextIndex < lowercased.endIndex && lowercased[i] == lowercased[nextIndex] {
-                var variation = lowercased
-                variation.remove(at: nextIndex)
-                variations.append(variation)
-            }
-            i = nextIndex
-        }
-
-        return variations
     }
 }
