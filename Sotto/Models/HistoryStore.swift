@@ -12,9 +12,18 @@ final class HistoryStore {
     private static let logger = Logger(subsystem: "com.divingsbysangam.sotto", category: "HistoryStore")
     private static let transient = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
 
+    /// Stored in `PRAGMA user_version`. 1: `transcript_versions.created_at` is in seconds since 2001.
+    private static let schemaVersion = 1
+    /// Version times above this are still in seconds since 1970. Versions date from 2026, so every
+    /// 1970-epoch time is above it, and no seconds-since-2001 time reaches it before July 2048.
+    private static let legacyVersionTimeFloor: TimeInterval = 1_500_000_000
+
     private var db: OpaquePointer?
     private let encoder = JSONEncoder()
     private let decoder = JSONDecoder()
+    /// Added to a seconds-since-2001 time to get the stored version time: 0 once the store is converted,
+    /// the 1970 offset while a conversion has never committed (so a retry can't shift a row twice).
+    private var versionTimeOffset: TimeInterval = 0
 
     struct Version: Identifiable {
         let id: Int64
@@ -71,7 +80,7 @@ final class HistoryStore {
             CREATE TABLE IF NOT EXISTS transcript_versions (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 transcript_id TEXT NOT NULL REFERENCES transcripts(id) ON DELETE CASCADE,
-                created_at REAL NOT NULL,
+                created_at REAL NOT NULL,  -- seconds since 2001, like transcripts.timestamp (see schemaVersion)
                 text TEXT NOT NULL,
                 raw_text TEXT,
                 cleaned_text TEXT,
@@ -101,6 +110,33 @@ final class HistoryStore {
             END;
             """
         guard exec(schema) else { return nil }
+        if !convertLegacyVersionTimes() {
+            Self.logger.error("version timestamp conversion failed; will retry next launch")
+            if storedSchemaVersion() < Self.schemaVersion {
+                versionTimeOffset = Date.timeIntervalBetween1970AndReferenceDate
+            }
+        }
+    }
+
+    /// Version times used to be stored in seconds since 1970. Shifts every row still in that epoch and
+    /// records the schema version, in one transaction. Runs on each open, so rows an older build writes
+    /// after the conversion are repaired too; once nothing is above the floor it changes nothing.
+    private func convertLegacyVersionTimes() -> Bool {
+        guard exec("BEGIN IMMEDIATE") else { return false }
+        guard run("UPDATE transcript_versions SET created_at = created_at - ? WHERE created_at > ?",
+                  [.double(Date.timeIntervalBetween1970AndReferenceDate), .double(Self.legacyVersionTimeFloor)]),
+              exec("PRAGMA user_version = \(Self.schemaVersion)"),
+              exec("COMMIT") else {
+            _ = exec("ROLLBACK")
+            return false
+        }
+        return true
+    }
+
+    private func storedSchemaVersion() -> Int64 {
+        var version: Int64 = 0
+        query("PRAGMA user_version") { version = $0.int(0) }
+        return version
     }
 
     deinit {
@@ -226,7 +262,7 @@ final class HistoryStore {
         run("""
             INSERT INTO transcript_versions (transcript_id, created_at, text, raw_text, cleaned_text, mode_name, reason)
             VALUES (?, ?, ?, ?, ?, ?, ?)
-            """, [.text(entry.id.uuidString), .double(Date().timeIntervalSince1970), .text(entry.text),
+            """, [.text(entry.id.uuidString), .double(Date().timeIntervalSinceReferenceDate + versionTimeOffset), .text(entry.text),
                   .optionalText(entry.rawText), .optionalText(entry.cleanedText), .optionalText(entry.modeName), .text(reason)])
     }
 
@@ -234,7 +270,7 @@ final class HistoryStore {
         var versions: [Version] = []
         query("SELECT id, created_at, text, reason FROM transcript_versions WHERE transcript_id = ? ORDER BY created_at DESC",
               [.text(id.uuidString)]) { row in
-            versions.append(Version(id: row.int(0), createdAt: Date(timeIntervalSince1970: row.double(1)), text: row.text(2) ?? "", reason: row.text(3) ?? ""))
+            versions.append(Version(id: row.int(0), createdAt: Date(timeIntervalSinceReferenceDate: row.double(1) - versionTimeOffset), text: row.text(2) ?? "", reason: row.text(3) ?? ""))
         }
         return versions
     }
