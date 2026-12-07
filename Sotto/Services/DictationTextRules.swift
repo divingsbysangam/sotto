@@ -7,6 +7,58 @@ import NaturalLanguage
 /// is left as dictated.
 enum DictationTextRules {
 
+    // MARK: - Vocabulary
+
+    /// Match the original transcript once. An exact saved spelling wins over any variants.
+    static func applyVocabularyCorrections(_ text: String, vocabulary: [String]) -> String {
+        guard !text.isEmpty, !vocabulary.isEmpty else { return text }
+        var exact: [String: String] = [:]
+        var variants: [String: Set<String>] = [:]
+        for word in vocabulary where !word.isEmpty {
+            let key = word.folding(options: .caseInsensitive, locale: nil)
+            guard exact[key] == nil else { continue }
+            exact[key] = word
+            for variant in vocabularyVariants(of: word.lowercased()) {
+                variants[variant.folding(options: .caseInsensitive, locale: nil), default: []].insert(word)
+            }
+        }
+
+        // Single words share one token matcher even for large vocabularies. Try literal
+        // phrases and punctuated terms first so their component words stay together.
+        let compoundForms = Set(exact.keys).union(variants.keys).filter { form in
+            !form.allSatisfy { $0.isLetter || $0.isNumber }
+        }
+        let alternatives = compoundForms.sorted { $0.count > $1.count }
+            .map(NSRegularExpression.escapedPattern(for:)) + [#"\w+"#]
+        let pattern = #"(?<!\w)(?:"# + alternatives.joined(separator: "|") + #")(?!\w)"#
+        return rewrite(text, pattern: pattern) { match, string in
+            let key = string.substring(with: match.range).folding(options: .caseInsensitive, locale: nil)
+            if let word = exact[key] { return word }
+            guard let candidates = variants[key], candidates.count == 1 else { return nil }
+            return candidates.first
+        }
+    }
+
+    private static func vocabularyVariants(of word: String) -> Set<String> {
+        let letters = Array(word)
+        // A single adjacent swap retains every letter. Limit it to longer, single words
+        // so short everyday words like "form" and "from" cannot rewrite each other.
+        let allowSwap = (8...40).contains(letters.count) && letters.allSatisfy(\.isLetter)
+        var variants: Set<String> = []
+        for index in letters.indices.dropFirst() {
+            var variant = letters
+            if letters[index] == letters[index - 1] {
+                variant.remove(at: index)
+            } else if allowSwap {
+                variant.swapAt(index - 1, index)
+            } else {
+                continue
+            }
+            variants.insert(String(variant))
+        }
+        return variants
+    }
+
     // MARK: - Replacements
 
     /// Case-insensitive, whole word/phrase, in one pass: the longest phrase wins ("sotto voce"
