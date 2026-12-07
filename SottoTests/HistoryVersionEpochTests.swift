@@ -146,6 +146,28 @@ final class HistoryVersionEpochTests: XCTestCase {
         XCTAssertEqual(try rawCreatedAt(), [converted.timeIntervalSinceReferenceDate, olderBuild.timeIntervalSinceReferenceDate])
     }
 
+    func testFailedRepairOnAConvertedStoreKeepsTheNewEpoch() throws {
+        let item = try seededEntry()
+        let converted = Date(timeIntervalSinceReferenceDate: 815_000_000)
+        try sql("""
+            INSERT INTO transcript_versions (transcript_id, created_at, text, reason)
+            VALUES ('\(item.id.uuidString)', \(converted.timeIntervalSinceReferenceDate), 'text', 'converted');
+            """)
+        try insertLegacyVersion(of: item.id, at: converted.addingTimeInterval(600), reason: "older build")
+        try sql("""
+            CREATE TRIGGER reject_update BEFORE UPDATE ON transcript_versions
+            BEGIN SELECT RAISE(ABORT, 'test failure'); END;
+            """)
+
+        let store = try XCTUnwrap(HistoryStore(url: url))
+
+        XCTAssertEqual(try userVersion(), 1)
+        XCTAssertEqual(store.versions(of: item.id).first { $0.reason == "converted" }?.createdAt, converted)
+        store.addVersion(of: item, reason: "new")
+        let written = try XCTUnwrap(try rawCreatedAt().last)
+        XCTAssertEqual(written, Date().timeIntervalSinceReferenceDate, accuracy: 5, "a converted store never goes back to 1970")
+    }
+
     func testFailedConversionKeepsHistoryUsableAndRetriesNextLaunch() throws {
         let item = try seededEntry()
         let date = Date(timeIntervalSinceReferenceDate: 805_000_000)
